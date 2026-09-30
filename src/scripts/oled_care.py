@@ -806,7 +806,9 @@ for (var key in tracked) {{
     else
         item.panel.offset = out[key].offset + (normalize ? 0 : nextOff);
 }}
-print(JSON.stringify(out));
+// Plasma's scripting print() adds no line terminator, so two prints would
+// reach Python as one line ("{{...}}normalized") that json.loads rejects.
+print(JSON.stringify(out) + "\\n");
 print(normalize ? "normalized" : "shifted");
 """
 

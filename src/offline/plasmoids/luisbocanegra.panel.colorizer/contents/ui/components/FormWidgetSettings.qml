@@ -57,7 +57,6 @@ ColumnLayout {
         if (!ready) {
             return;
         }
-        console.error("FormWidgetSettings reload()");
         configLocal = JSON.parse(JSON.stringify(elementName ? config[elementName][stateName] : config[stateName]));
         reloaded();
     }
@@ -581,9 +580,9 @@ ColumnLayout {
             id: customFont
             Kirigami.FormData.label: i18n("Custom font:")
             text: i18n("Enable")
-            checked: root.configLocal.fontConfig.enabled
+            checked: root.configLocal.fontConfig?.enabled ?? false
             onCheckedChanged: {
-                if (!root.ready)
+                if (!root.ready || !root.configLocal.fontConfig)
                     return;
                 root.configLocal.fontConfig.enabled = checked;
                 root.updateConfig();
@@ -604,6 +603,8 @@ ColumnLayout {
             text: "12345678900\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz"
             Kirigami.SpellCheck.enabled: false
             function reload() {
+                if (!root.configLocal.fontConfig)
+                    return;
                 font.family = root.configLocal.fontConfig.font.familyOverride ? root.configLocal.fontConfig.font.family : Kirigami.Theme.defaultFont.family;
                 font.italic = root.configLocal.fontConfig.font.italicOverride ? root.configLocal.fontConfig.font.italic : Kirigami.Theme.defaultFont.italic;
                 font.underline = root.configLocal.fontConfig.font.underlineOverride ? root.configLocal.fontConfig.font.underline : Kirigami.Theme.defaultFont.underline;
@@ -623,9 +624,9 @@ ColumnLayout {
             CheckBox {
                 id: familyOverride
                 text: i18n("Override")
-                checked: root.configLocal.fontConfig.font.familyOverride
+                checked: root.configLocal.fontConfig?.font.familyOverride ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.familyOverride = checked;
                     root.updateConfig();
@@ -641,7 +642,7 @@ ColumnLayout {
                 enabled: familyOverride.checked
                 selectedFont: root.configLocal.fontConfig.font.family
                 onFontSelected: font => {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.family = font;
                     root.updateConfig();
@@ -657,7 +658,7 @@ ColumnLayout {
             onLoaded: {
                 item.selectedFont = root.configLocal.fontConfig.font.family;
                 item.fontSelected.connect(function (font) {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.family = font;
                     root.updateConfig();
@@ -672,9 +673,9 @@ ColumnLayout {
             CheckBox {
                 id: italicOverride
                 text: i18n("Override")
-                checked: root.configLocal.fontConfig.font.italicOverride
+                checked: root.configLocal.fontConfig?.font.italicOverride ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.italicOverride = checked;
                     root.updateConfig();
@@ -682,9 +683,9 @@ ColumnLayout {
             }
             CheckBox {
                 text: i18n("Enable")
-                checked: root.configLocal.fontConfig.font.italic
+                checked: root.configLocal.fontConfig?.font.italic ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.italic = checked;
                     root.updateConfig();
@@ -699,9 +700,9 @@ ColumnLayout {
             CheckBox {
                 id: underlineOverride
                 text: i18n("Override")
-                checked: root.configLocal.fontConfig.font.underlineOverride
+                checked: root.configLocal.fontConfig?.font.underlineOverride ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.underlineOverride = checked;
                     root.updateConfig();
@@ -709,9 +710,9 @@ ColumnLayout {
             }
             CheckBox {
                 text: i18n("Enable")
-                checked: root.configLocal.fontConfig.font.underline
+                checked: root.configLocal.fontConfig?.font.underline ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.underline = checked;
                     root.updateConfig();
@@ -726,9 +727,9 @@ ColumnLayout {
             CheckBox {
                 id: weightOverride
                 text: i18n("Override")
-                checked: root.configLocal.fontConfig.font.weightOverride
+                checked: root.configLocal.fontConfig?.font.weightOverride ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.weightOverride = checked;
                     root.updateConfig();
@@ -738,9 +739,9 @@ ColumnLayout {
                 from: 100
                 to: 1000
                 stepSize: 100
-                value: root.configLocal.fontConfig.font.weight
+                value: root.configLocal.fontConfig?.font.weight ?? from
                 onValueChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.weight = value;
                     root.updateConfig();
@@ -755,9 +756,9 @@ ColumnLayout {
             CheckBox {
                 id: pointSizeOverride
                 text: i18n("Override")
-                checked: root.configLocal.fontConfig.font.pointSizeOverride
+                checked: root.configLocal.fontConfig?.font.pointSizeOverride ?? false
                 onCheckedChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.pointSizeOverride = checked;
                     root.updateConfig();
@@ -767,9 +768,9 @@ ColumnLayout {
                 from: 1
                 to: 1000
                 stepSize: 1
-                value: root.configLocal.fontConfig.font.pointSize
+                value: root.configLocal.fontConfig?.font.pointSize ?? from
                 onValueChanged: {
-                    if (!root.ready)
+                    if (!root.ready || !root.configLocal.fontConfig)
                         return;
                     root.configLocal.fontConfig.font.pointSize = value;
                     root.updateConfig();

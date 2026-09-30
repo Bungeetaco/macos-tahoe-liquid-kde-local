@@ -8,6 +8,8 @@
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QRegularExpression>
 #include <QDBusServiceWatcher>
 #include <QGuiApplication>
 #include <QMenu>
@@ -44,6 +46,9 @@ AppMenuModel::AppMenuModel(QObject* parent)
 {
     m_tasksModel->setFilterByScreen(!m_allScreens);
     connect(m_tasksModel, &TaskManager::TasksModel::activeTaskChanged, this, &AppMenuModel::onActiveWindowChanged);
+    connect(QDBusConnection::sessionBus().interface(), &QDBusConnectionInterface::serviceOwnerChanged, this, [this] {
+        m_servicesByPidValid = false;
+    });
     connect(m_tasksModel, &TaskManager::TasksModel::dataChanged,
         [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles = QList<int>()) {
             Q_UNUSED(topLeft)
@@ -218,10 +223,69 @@ void AppMenuModel::onActiveWindowChanged()
     }
 
     const QModelIndex activeTaskIndex = m_tasksModel->activeTask();
-    const QString objectPath = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuObjectPath).toString();
-    const QString serviceName = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuServiceName).toString();
+    QString objectPath = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuObjectPath).toString();
+    QString serviceName = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuServiceName).toString();
+    if (serviceName.isEmpty() || objectPath.isEmpty()) {
+        const uint pid = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::AppPid).toUInt();
+        std::tie(serviceName, objectPath) = exportedMenuForPid(pid);
+    }
     updateApplicationMenu(serviceName, objectPath);
     Q_EMIT activeAppNameChanged();
+}
+
+/// Electron exports its menubar as com.canonical.dbusmenu objects at
+/// /com/canonical/menu/<n> (GlobalMenuBarX11) and registers them against an
+/// X11 window id. As a native Wayland client that id names no window, so KWin
+/// never attaches the menu to the surface and the task model reports none,
+/// even though the menu is live on the bus. Find it through the process that
+/// owns the window instead. With several windows the process exports one menu
+/// per window and nothing maps them to surfaces, so the lowest-numbered menu
+/// is used.
+std::pair<QString, QString> AppMenuModel::exportedMenuForPid(uint pid)
+{
+    if (pid == 0) {
+        return {};
+    }
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!m_servicesByPidValid) {
+        m_servicesByPid.clear();
+        const QStringList names = bus.interface()->registeredServiceNames().value();
+        for (const QString& name : names) {
+            if (!name.startsWith(QLatin1Char(':'))) {
+                continue;
+            }
+            if (const uint owner = bus.interface()->servicePid(name).value()) {
+                m_servicesByPid[owner].append(name);
+            }
+        }
+        m_servicesByPidValid = true;
+    }
+
+    // Introspecting a path that does not exist still succeeds with an empty
+    // node, so only numbered child nodes count as an exported menu.
+    static const QRegularExpression menuNode(QStringLiteral("<node name=\"(\\d+)\""));
+    for (const QString& service : m_servicesByPid.value(pid)) {
+        const QDBusMessage call = QDBusMessage::createMethodCall(service,
+                                                                 QStringLiteral("/com/canonical/menu"),
+                                                                 QStringLiteral("org.freedesktop.DBus.Introspectable"),
+                                                                 QStringLiteral("Introspect"));
+        const QDBusMessage reply = bus.call(call, QDBus::Block, 250);
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            continue;
+        }
+        int lowest = -1;
+        for (auto it = menuNode.globalMatch(reply.arguments().constFirst().toString()); it.hasNext();) {
+            const int n = it.next().captured(1).toInt();
+            if (lowest < 0 || n < lowest) {
+                lowest = n;
+            }
+        }
+        if (lowest >= 0) {
+            return {service, QStringLiteral("/com/canonical/menu/%1").arg(lowest)};
+        }
+    }
+    return {};
 }
 
 QHash<int, QByteArray> AppMenuModel::roleNames() const

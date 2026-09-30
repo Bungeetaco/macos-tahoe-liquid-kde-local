@@ -158,7 +158,12 @@ PlasmoidItem {
         MenuDelegate {
             id: appNameButton
             readonly property int buttonIndex: -2
-            visible: appMenuModel.activeAppName !== "" && buttonRepeater.count > 0
+            // Shown for every focused app, as on macOS. Many apps export no
+            // menu (Ghostty, Spotify) or an empty one (System Settings);
+            // tying the name to the menu hid it for those, or flashed it until
+            // the empty menu arrived. The window menu it opens comes from the
+            // active task, not from the app's exported menu.
+            visible: appMenuModel.activeAppName !== ""
             text: appMenuModel.activeAppName
             font.weight: Font.ExtraBold
             Layout.fillHeight: !root.vertical

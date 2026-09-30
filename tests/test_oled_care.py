@@ -55,9 +55,24 @@ def test_shift_script_embeds_state_and_deltas():
     assert "nextOff = 1" in script and "nextH = 1" in script
     # fill panels get the height knob, everything else the offset knob
     assert 'p.lengthMode == "fill"' in script
-    # the rebased base map must be printed back for persistence
-    assert "print(JSON.stringify(out))" in script
+    # the rebased base map must be printed back for persistence, on its own
+    # line: Plasma's print() adds no terminator between successive calls
+    assert 'print(JSON.stringify(out) + "\\n")' in script
     assert 'print(normalize ? "normalized" : "shifted")' in script
+
+
+def test_shift_reply_parses_when_plasma_print_adds_no_newline():
+    """Plasma 6.7's scripting print() concatenates successive calls. The
+    reply to the shift script must still yield the panel map, and the
+    unterminated form Plasma returned before the fix must stay rejected."""
+    panel_map = '{"95":{"offset":0,"height":32},"114":{"offset":0,"height":68}}'
+    fixed_reply = panel_map + "\n" + "normalized"
+    assert oled_care._parse_panel_map(fixed_reply) == {
+        "95": {"offset": 0, "height": 32},
+        "114": {"offset": 0, "height": 68},
+    }
+    assert oled_care._shift_was_normalized(fixed_reply)
+    assert oled_care._parse_panel_map(panel_map + "normalized") is None
 
 
 def test_shift_script_does_not_mutate_an_unjournaled_or_rebased_panel():
@@ -506,7 +521,7 @@ def test_restore_waits_for_inflight_shift_and_consumes_its_state(
 
     def evaluate(script):
         scripts.append(script)
-        if "print(JSON.stringify(out))" in script:
+        if 'print(JSON.stringify(out) + "\\n")' in script:
             entered.set()
             assert release.wait(2)
             return reply

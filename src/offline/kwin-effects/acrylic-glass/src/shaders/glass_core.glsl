@@ -70,5 +70,11 @@ void main()
     }
 
     float mask = 1.0 - smoothstep(-3.0, 0.0, d);
-    LG_OUT = vec4(col, mask) * colorMatrix * opacity;
+    // The draw is premultiplied — glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+    // — so the colour has to carry the mask. Emitting straight colour let the
+    // antialiased edge band add at full strength over a destination only
+    // partly attenuated by it, drawing a bright hairline around every glassed
+    // surface (most visible as a halo along the top menu bar's edges).
+    vec4 glass = vec4(col, mask) * colorMatrix * opacity;
+    LG_OUT = vec4(glass.rgb * mask, glass.a);
 }

@@ -156,7 +156,16 @@ private:
     /// "Search" group.
     void insertSearchActionsIntoMenu(const QString& filter = QString());
 
+    /// Menu exported by the window's own process when the window carries no
+    /// appmenu of its own. Returns {service, objectPath} or empty strings.
+    std::pair<QString, QString> exportedMenuForPid(uint pid);
+
     // DBus bookkeeping
+
+    /// Session-bus unique names grouped by owning pid, rebuilt lazily after
+    /// any name changes owner.
+    QHash<uint, QStringList> m_servicesByPid;
+    bool m_servicesByPidValid = false;
 
     QDBusServiceWatcher* m_serviceWatcher;
     QString m_serviceName;

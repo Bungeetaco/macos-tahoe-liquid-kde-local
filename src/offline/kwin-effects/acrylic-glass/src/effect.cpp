@@ -842,6 +842,20 @@ bool BlurEffect::shouldBlur(const EffectWindow* w, int mask, const WindowPaintDa
         && (layer == OverlayLayer || layer == ActiveLayer)) {
         return false;
     }
+
+    // Region pickers such as slurp draw a translucent, screen-sized
+    // wlr-layer-shell surface on the overlay layer (slurp: namespace
+    // "selection") while the user drags a selection. Glassing it frosts the
+    // whole desktop under the picker. KWin gives layer-shell windows no
+    // resource class, so WindowClasses cannot exclude them; match the
+    // overlay layer instead (LayerShellV1Window::belongsToLayer maps the
+    // protocol's overlay layer to OverlayLayer). The class check goes
+    // through Qt's meta-object name because libkwin does not export
+    // LayerShellV1Window's symbols to effects. Panels and docks use other
+    // layers.
+    if (layer == OverlayLayer && w->window()->inherits("KWin::LayerShellV1Window")) {
+        return false;
+    }
     const auto matches = m_windowClasses.contains(windowClass) || m_windowClasses.contains(resourceName);
 
     if ((m_whitelist && !matches) || (!m_whitelist && matches)) {
@@ -1240,6 +1254,20 @@ void BlurEffect::blur(
     const QMatrix4x4& colorMatrix = m_colorMatrix;
     const float modulation = opacity * opacity;
 
+    // Top menu bar: plain frosted blur. The lens, RGB drift and edge
+    // highlight stages are sized for window-scale glass; on a bar a few dozen
+    // pixels tall the refraction band spans the full height and the lens
+    // smears the background. Corner rounding stays on the dock path below so
+    // the bar keeps the Dock's radius. A dock counts as the menu bar when it
+    // touches its screen's top edge and spans (nearly) its full width, so the
+    // bottom Dock and every window keep the full glass treatment.
+    bool frostedBar = false;
+    if (w->isDock()) {
+        const QRectF screenArea = effects->clientArea(ScreenArea, w);
+        const QRectF frame = w->frameGeometry();
+        frostedBar = frame.top() <= screenArea.top() + 1.0 && frame.width() >= screenArea.width() * 0.9;
+    }
+
     BorderRadius cornerRadius = w->window()->borderRadius();
     float topCornerRadius = 0.0;
     float bottomCornerRadius = 0.0;
@@ -1335,11 +1363,11 @@ void BlurEffect::blur(
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.cornerRadiusLocation, nativeCornerRadius.toVector());
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.opacityLocation, modulation);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.blurSizeLocation, QVector2D(nativeBox.width(), nativeBox.height()));
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rgbDriftStrengthLocation, m_rgbDriftStrength);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.magnifyGlassStrengthLocation, m_magnifyGlassStrength);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rgbDriftStrengthLocation, frostedBar ? 0.0f : m_rgbDriftStrength);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.magnifyGlassStrengthLocation, frostedBar ? 0.0f : m_magnifyGlassStrength);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.refractionWidthLocation, m_refractionWidth);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightWidthLocation, m_highlightWidth);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightStrengthLocation, m_highlightStrength);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightStrengthLocation, frostedBar ? 0.0f : m_highlightStrength);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.blurTypeLocation, m_blurType);
 
     read->colorAttachment()->bind();

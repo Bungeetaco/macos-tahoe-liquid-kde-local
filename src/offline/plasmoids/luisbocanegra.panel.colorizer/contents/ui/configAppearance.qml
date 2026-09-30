@@ -140,7 +140,6 @@ KCM.SimpleKCM {
                         return;
                     }
                     Qt.callLater(() => {
-                        console.error("Components.FormWidgetSettings, Updated config string");
                         appearanceRoot.cfg_globalSettings = JSON.stringify(newConfig);
                     });
                 }

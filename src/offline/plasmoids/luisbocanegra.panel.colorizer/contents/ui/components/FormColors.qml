@@ -451,7 +451,7 @@ Kirigami.FormLayout {
             config.image.fillMode = currentValue;
             updateConfig();
         }
-        currentIndex: indexOfValue(config.image.fillMode)
+        currentIndex: indexOfValue(config.image?.fillMode)
     }
 
     RowLayout {
@@ -460,9 +460,9 @@ Kirigami.FormLayout {
         TextField {
             id: imgTextArea
             Layout.preferredWidth: 300
-            text: config.image.source
+            text: config.image?.source ?? ""
             onTextChanged: {
-                if (config.image.source !== text) {
+                if (config.image && config.image.source !== text) {
                     config.image.source = text;
                     updateConfig();
                 }
@@ -581,7 +581,7 @@ Kirigami.FormLayout {
         property int index: 0
         text: i18n("Horizontal")
         ButtonGroup.group: gradientOrientationBtnGroup
-        checked: config.gradient.orientation === index
+        checked: config.gradient?.orientation === index
         enabled: isEnabled
         visible: root.supportsGradient && gradientRadio.checked
     }
@@ -591,7 +591,7 @@ Kirigami.FormLayout {
         property int index: 1
         text: i18n("Vertical")
         ButtonGroup.group: gradientOrientationBtnGroup
-        checked: config.gradient.orientation === index
+        checked: config.gradient?.orientation === index
         enabled: isEnabled
         visible: root.supportsGradient && gradientRadio.checked
     }
