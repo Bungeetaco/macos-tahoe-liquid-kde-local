@@ -247,10 +247,12 @@ def test_only_rounded_corners_step_may_download(repo):
 def test_rounded_corners_online_source_is_immutable(repo):
     """An online step may never track a moving branch or unverified bytes."""
     text = (repo / "src/scripts/steps/rounded_corners.py").read_text()
-    assert 'UPSTREAM_VERSION = "0.10.0"' in text
+    # Release plus the reviewed commit on top of it; the archive URL names the
+    # full commit id, which (unlike a tag) can never be moved.
+    assert re.search(r'UPSTREAM_VERSION = "0\.10\.0\+[0-9a-f]{7}"', text)
     assert re.search(r'UPSTREAM_COMMIT = "[0-9a-f]{40}"', text)
     assert re.search(r'UPSTREAM_SHA256 = "[0-9a-f]{64}"', text)
-    assert "archive/refs/tags/v{UPSTREAM_VERSION}.tar.gz" in text
+    assert 'f"archive/{UPSTREAM_COMMIT}.tar.gz"' in text
     assert "def download()" in text
     assert "fetch(UPSTREAM_URL" in text
     assert "latest" not in text.lower()

@@ -36,28 +36,32 @@ from steps._helpers import (
 from utils import fetch, qdbus_cmd, run_user
 
 
-# v0.10.0 handles KWin 6.7.80+'s bool drawWindow API while retaining
-# the void override for older SDKs (issue #94).
-UPSTREAM_VERSION = "0.10.0"
-UPSTREAM_COMMIT = "08dee25ac0410d977a45dd1e74a7de1823c1f098"
+# No release carries the KWin 6.8 fixes yet. v0.10.0 builds against the bool
+# drawWindow API (issue #94), but on KWin 6.7.90+ the offscreen texture's y
+# axis runs top-down, so its shader mirrors every window's shape vertically
+# and draws the outline below the window (upstream #529/#531); it also takes
+# the output's scale instead of the window's screen at fractional scales
+# (#528). Pin the reviewed master merge that carries both fixes.
+UPSTREAM_VERSION = "0.10.0+15d1b71"
+UPSTREAM_COMMIT = "15d1b71d40ab5ff9f41189f947859a18bf6eb674"
 UPSTREAM_URL = (
     "https://github.com/matinlotfali/KDE-Rounded-Corners/"
-    f"archive/refs/tags/v{UPSTREAM_VERSION}.tar.gz"
+    f"archive/{UPSTREAM_COMMIT}.tar.gz"
 )
-UPSTREAM_SHA256 = "f3f03d96e17ae4b7dcee6347a01c75de6f90ed19e070e98ae8bf2dd71ae276db"
+UPSTREAM_SHA256 = "91e5cc258124ce7da9103d261b8be8d4f67f5a57c846ae2f12970a029f348aaf"
 UPSTREAM_PROJECT_URL = "https://github.com/matinlotfali/KDE-Rounded-Corners"
 
 EFFECT_ID = "kwin4_effect_shapecorners"
 CORNER_RADIUS = 28
 WORK = build_dir("online/kde-rounded-corners")
-ARCHIVE = WORK / f"KDE-Rounded-Corners-{UPSTREAM_VERSION}.tar.gz"
-SOURCE = WORK / f"KDE-Rounded-Corners-{UPSTREAM_VERSION}"
+ARCHIVE = WORK / f"KDE-Rounded-Corners-{UPSTREAM_COMMIT}.tar.gz"
+SOURCE = WORK / f"KDE-Rounded-Corners-{UPSTREAM_COMMIT}"
 BUILD = WORK / "build"
 _DOWNLOAD_READY = False
 
 SHADER_DIR = Path("/usr/share/kwin/shaders")
 LOCALE_DIR = Path("/usr/share/locale")
-LOCALES = ("de", "es", "hu", "nl", "ru", "zh")
+LOCALES = ("de", "es", "hu", "ja", "nl", "ru", "zh")
 LICENSE_FILE = Path(
     "/usr/share/licenses/mac-tahoe-liquid-kde/KDE-Rounded-Corners.txt"
 )
