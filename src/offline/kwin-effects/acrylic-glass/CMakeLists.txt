@@ -134,7 +134,23 @@ if(GLASS_X11)
         set(GLASS_KWIN_67_X11 ON)
     endif()
 endif()
-message(STATUS "Acrylic Glass: KWin ${KWin_VERSION} (6.7 ABI: Wayland=${GLASS_KWIN_67_WAYLAND} X11=${GLASS_KWIN_67_X11})")
+# KWin 6.8 removed snapToPixelGrid()/snapToPixelGridF() from core/pixelgrid.h;
+# kwin_version_compat.h re-provides them when GLASS_KWIN_68 is set. 6.7.80
+# is the 6.8 development floor, the same threshold the Rounded Corners step
+# uses for that cycle's drawWindow API change.
+set(GLASS_KWIN_68_WAYLAND OFF)
+set(GLASS_KWIN_68_X11 OFF)
+if(GLASS_WAYLAND)
+    if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.7.80)
+        set(GLASS_KWIN_68_WAYLAND ON)
+    endif()
+endif()
+if(GLASS_X11)
+    if(${KWinX11_VERSION} VERSION_GREATER_EQUAL 6.7.80)
+        set(GLASS_KWIN_68_X11 ON)
+    endif()
+endif()
+message(STATUS "Acrylic Glass: KWin ${KWin_VERSION} (6.7 ABI: Wayland=${GLASS_KWIN_67_WAYLAND} X11=${GLASS_KWIN_67_X11}; 6.8 API: Wayland=${GLASS_KWIN_68_WAYLAND} X11=${GLASS_KWIN_68_X11})")
 
 find_package(KDecoration3 REQUIRED)
 

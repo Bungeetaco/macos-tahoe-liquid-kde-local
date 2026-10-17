@@ -25,6 +25,8 @@ install a systemd user timer under systemd and a per-user `crontab`
 line under OpenRC, chosen by `init_system()` in the distro layer.
 OpenRC is supported generically across distros; it is verified by hand
 in a Gentoo OpenRC VM (`./vm`), not in the container matrix. The
+Artix package mapping uses the Arch family even when `ID_LIKE` is absent;
+Artix OpenRC remains testing and is not part of the container matrix. The
 container matrix covers Arch, CachyOS, Manjaro, EndeavourOS, Garuda,
 Gentoo, Fedora, Nobara, openSUSE Tumbleweed, and KDE neon on their default
 (systemd) profiles; of these only **Arch and CachyOS are marked
@@ -237,7 +239,7 @@ mode, so existing installs and custom filters cannot fill seamless cutouts with
 glass (issue #90). The VirtualBox manager remains eligible for glass.
 
 `rounded_corners.py` is the only feature allowed to implement
-`download()`. It fetches KDE-Rounded-Corners v0.9.0 from the upstream
+`download()`. It fetches KDE-Rounded-Corners v0.10.0 from the upstream
 GitHub tag, verifies the pinned SHA-256 before extraction, rejects
 links/special nodes/path traversal, then compiles against the host KWin
 SDK. The verified archive is cached under
@@ -441,6 +443,43 @@ so the base is re-captured instead of fought. `restore` undoes only the
 currently-applied delta; the step's install() with the flag off tears
 the units down, so a plain re-install is self-healing.
 
+## Architecture — Reduced Transparency
+
+`mac-tahoe-theme-switch transparency {standard|reduced}` persists a per-user
+preference in `mac-tahoe-liquid-kde/appearance.json` under XDG_CONFIG_HOME.
+It is independent of the scheduled light/dark mode. The Plasma, Kvantum and
+GTK install steps generate `-ReducedTransparency` variants from bundled
+sources using `theme_variants.py`; never edit the standard or live user themes
+to implement this preference. Increase surface fills only, preserving cutouts,
+gradients, shadows and geometry. Generated variants are removed by their
+owning steps. Kvantum composited popup frames use `menu-shadow-*` and
+`tooltip-shadow-*`, which contain surface fills as well as shadows. Match
+those fills to the interior while preserving the actual shadow gradients,
+outline strokes and faint highlights; changing only `*-normal` leaves an
+opaque rectangle inside a translucent frame. Nix uses the same generator at build time. A declaratively
+managed appearance file must not be replaced by the CLI.
+
+## Architecture — NixOS and Home Manager
+
+The `flake.nix` / `nix/` path is a separate, experimental installation route;
+never run the sudo installer or write into the Nix store at activation time.
+All compiled plugins must use the consuming configuration's Qt/KWin SDK.
+Nix Rounded Corners reads the tag and digest from `rounded_corners.py`, avoiding
+independent pins. Dependency fetches happen at build time; activation is offline.
+Apple fonts, wallpapers and sounds are excluded from the default free asset
+package and require explicit non-free permission. Do not add a blanket
+`allowUnfree` override. The optional panel module requires the user's own
+plasma-manager import; never make it a required input. Keep runtime-mutated
+KDE, Kvantum and GTK files writable. No Firefox profile/bookmark ownership or
+SDDM configuration is claimed. NixOS remains testing until a booted desktop is
+qualified; rpm-ostree systems remain out of scope.
+
+Run `nix flake check` for package/artifact and module checks, plus
+`nix flake check --no-build --all-systems` for both architecture evaluations.
+The optional panel module also needs evaluation with upstream plasma-manager
+when its options change. `tests/test_nix.py` checks lock integrity and asset
+assembly without requiring Nix on the imperative installer's host.
+
 ## Architecture — Wallpapers
 
 Wallpapers are fully bundled. Every entry under
@@ -512,7 +551,7 @@ a genuine missing package and fails CI.
 | `plasma_theme.py`             | Translucent panels and dock SVGs. |
 | `plasmoids.py`                | QML plasmoids: Menu, Launcher, Trashcan, IconTasks. |
 | `plymouth.py`                 | Boot splash. GRUB patch behind `_grub_is_active_bootloader()`; `--no-grub-modify` opt-out exists. |
-| `rounded_corners.py`          | Best-effort verified download of KDE Rounded Corners v0.9.0; compile/install and enable the effect, KCM, shaders, locales, and license without synchronizing other theme geometry. |
+| `rounded_corners.py`          | Best-effort verified download of KDE Rounded Corners v0.10.0; compile/install and enable the effect, KCM, shaders, locales, and license without synchronizing other theme geometry. |
 | `portals.py`                  | Route xdg-portal FileChooser / AppChooser to KDE (fixes stale dialog colors). |
 | `sddm.py`                     | Login screen theme. |
 | `sounds.py`                   | Notification and event sounds. |

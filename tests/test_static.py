@@ -247,7 +247,7 @@ def test_only_rounded_corners_step_may_download(repo):
 def test_rounded_corners_online_source_is_immutable(repo):
     """An online step may never track a moving branch or unverified bytes."""
     text = (repo / "src/scripts/steps/rounded_corners.py").read_text()
-    assert 'UPSTREAM_VERSION = "0.9.0"' in text
+    assert 'UPSTREAM_VERSION = "0.10.0"' in text
     assert re.search(r'UPSTREAM_COMMIT = "[0-9a-f]{40}"', text)
     assert re.search(r'UPSTREAM_SHA256 = "[0-9a-f]{64}"', text)
     assert "archive/refs/tags/v{UPSTREAM_VERSION}.tar.gz" in text
@@ -554,12 +554,13 @@ def test_kvantum_dark_popup_parity(offline):
             )
 
 
-def test_kvantum_mode_profiles_have_matching_surface_colors(offline):
+def test_kvantum_mode_profiles_have_matching_surface_colors(offline, monkeypatch, tmp_path):
     """Kvantum's SVG assets have literal menu fills, so respect_DE alone
     cannot make the light profile render dark. Keep the mode/profile mapping
     tied to their actual surface colors."""
     import theme_switch
 
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     kv = offline / "kvantum/mac-tahoe-liquid-kde"
     expected = {
         "light": ("mac-tahoe-liquid-kde", "#f5f5f58C"),

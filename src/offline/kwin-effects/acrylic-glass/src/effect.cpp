@@ -889,12 +889,12 @@ bool BlurEffect::shouldBlur(const EffectWindow* w, int mask, const WindowPaintDa
 /// Delegate to ``blur()`` (which handles its own shouldBlur gate
 /// internally), then defer to KWin's default to draw the actual window
 /// content on top of the blurred background.
-void BlurEffect::drawWindow(
+ACRYLIC_GLASS_DRAW_RESULT BlurEffect::drawWindow(
     const RenderTarget& renderTarget, const RenderViewport& viewport, EffectWindow* w, int mask, const Region& deviceRegion, WindowPaintData& data)
 {
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
 
-    effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+    ACRYLIC_GLASS_RETURN_DRAW effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
 }
 
 // Noise grain texture
