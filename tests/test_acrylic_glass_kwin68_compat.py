@@ -91,3 +91,41 @@ def test_effect_builds_against_host_kwin(tmp_path):
     assert plugin.is_file() and plugin.stat().st_size > 0
     iid = b"org.kde.kwin.EffectPluginFactory" + host.group(1).encode()
     assert iid in plugin.read_bytes(), f"plugin is not built for KWin {host.group(1)}"
+
+
+def _staged_glass_frag():
+    """glass.glsl with its includes inlined, as CMake stages glass.frag."""
+    shaders = ROOT / "src/shaders"
+    source = (shaders / "glass.glsl").read_text(encoding="utf-8")
+    for name in re.findall(r'#include "([^"]+)"', source):
+        source = source.replace(f'#include "{name}"', (shaders / name).read_text(encoding="utf-8"))
+    return source
+
+
+def test_glass_shader_extension_is_guarded_for_gles2_only():
+    """KWin 6.8 loads the legacy glass.frag on desktop GL after a header that
+    already holds statements; an unconditional #extension there is a hard
+    error on NVIDIA and the onscreen pass never loads."""
+    lines = [l.strip() for l in _staged_glass_frag().splitlines()]
+    ext = [i for i, l in enumerate(lines) if l.startswith("#extension")]
+    assert ext, "GLSL ES 1.00 still needs GL_OES_standard_derivatives"
+    for i in ext:
+        assert lines[i - 1] == "#if defined(GL_ES) && __VERSION__ < 300", lines[i - 1]
+        assert lines[i + 1] == "#endif"
+
+
+@pytest.mark.parametrize("prelude, expected", [
+    ("#version 140\nout vec4 fragColor;\nvec4 kwinHelper(vec4 c) { return c; }\n", 0),
+    ("#version 100\nprecision highp float;\n", 1),
+])
+def test_glass_shader_preprocesses_without_extension_on_desktop(tmp_path, prelude, expected):
+    validator = shutil.which("glslangValidator")
+    if not validator:
+        pytest.skip("glslangValidator is required")
+    frag = tmp_path / "glass.frag"
+    frag.write_text(prelude + _staged_glass_frag(), encoding="utf-8")
+    result = subprocess.run([validator, "-E", "-S", "frag", str(frag)],
+                            capture_output=True, text=True, check=False, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    found = sum(1 for l in result.stdout.splitlines() if l.startswith("#extension"))
+    assert found == expected

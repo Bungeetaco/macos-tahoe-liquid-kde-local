@@ -1,4 +1,11 @@
+// KWin 6.8 loads this legacy shader on desktop GL too, after a header that
+// already contains statements, so an unconditional #extension is illegal
+// there (NVIDIA: "#extension directive must occur before any
+// non-preprocessor token"). Only GLSL ES 1.00 needs the extension; desktop
+// GLSL and GLSL ES 3.00 have the derivative functions built in.
+#if defined(GL_ES) && __VERSION__ < 300
 #extension GL_OES_standard_derivatives : enable
+#endif
 
 #define LG_SAMPLE(tex, coord) texture2D(tex, coord)
 #define LG_OUT gl_FragColor
