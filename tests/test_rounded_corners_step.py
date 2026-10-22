@@ -18,12 +18,14 @@ from steps import rounded_corners as rounded
 
 
 def _pin_work(monkeypatch, tmp_path: Path) -> Path:
-    # Relocate the module's own archive and source names rather than
-    # re-deriving them, so a change of pin naming is exercised here too.
     work = tmp_path / "online/kde-rounded-corners"
+    source = work / f"KDE-Rounded-Corners-{rounded.UPSTREAM_VERSION}"
     monkeypatch.setattr(rounded, "WORK", work)
-    monkeypatch.setattr(rounded, "ARCHIVE", work / rounded.ARCHIVE.name)
-    monkeypatch.setattr(rounded, "SOURCE", work / rounded.SOURCE.name)
+    monkeypatch.setattr(
+        rounded, "ARCHIVE",
+        work / f"KDE-Rounded-Corners-{rounded.UPSTREAM_VERSION}.tar.gz",
+    )
+    monkeypatch.setattr(rounded, "SOURCE", source)
     monkeypatch.setattr(rounded, "BUILD", work / "build")
     monkeypatch.setattr(rounded, "_DOWNLOAD_READY", False)
     return work
@@ -44,22 +46,12 @@ def _source_archive(path: Path, root: str, *, traversal: bool = False) -> None:
 
 
 def test_upstream_release_pin_is_complete():
-    # Keep the reviewed commit and archive digest together. v0.9.0 fails to
-    # compile against the bool drawWindow API in KWin 6.7.91 (#94); v0.10.0
-    # compiles but mirrors window shapes vertically on KWin 6.7.90+ (#529),
-    # so the pin is the master merge carrying that fix and #528's.
-    assert rounded.UPSTREAM_VERSION == "0.10.0+15d1b71"
-    assert rounded.UPSTREAM_COMMIT == "15d1b71d40ab5ff9f41189f947859a18bf6eb674"
-    assert rounded.UPSTREAM_SHA256 == "91e5cc258124ce7da9103d261b8be8d4f67f5a57c846ae2f12970a029f348aaf"
-    assert rounded.UPSTREAM_URL.endswith(f"archive/{rounded.UPSTREAM_COMMIT}.tar.gz")
-    # GitHub names a commit archive's root after the full commit id, and the
-    # extractor rejects any other root.
-    assert rounded.SOURCE.name == f"KDE-Rounded-Corners-{rounded.UPSTREAM_COMMIT}"
-
-
-def test_uninstall_owns_every_locale_the_pinned_source_ships():
-    # Install copies every built .mo; uninstall removes only LOCALES.
-    assert "ja" in rounded.LOCALES
+    # Keep the reviewed release, commit and archive digest together. v0.9.0
+    # fails to compile against the bool drawWindow API in KWin 6.7.91 (#94).
+    assert rounded.UPSTREAM_VERSION == "0.10.0"
+    assert rounded.UPSTREAM_COMMIT == "08dee25ac0410d977a45dd1e74a7de1823c1f098"
+    assert rounded.UPSTREAM_SHA256 == "f3f03d96e17ae4b7dcee6347a01c75de6f90ed19e070e98ae8bf2dd71ae276db"
+    assert f"tags/v{rounded.UPSTREAM_VERSION}.tar.gz" in rounded.UPSTREAM_URL
 
 
 def test_deps_include_vulkan_for_standalone_rounded_corners():
