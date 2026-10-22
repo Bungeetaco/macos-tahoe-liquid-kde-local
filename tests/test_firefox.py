@@ -76,6 +76,19 @@ def test_discovers_xdg_native_flatpak_snap_and_orphan_profiles(
     )
 
 
+def test_discovers_xdg_and_legacy_librewolf_profiles(firefox_home):
+    # LibreWolf 158+ creates its root under XDG_CONFIG_HOME when no legacy
+    # ~/.librewolf exists; older installs keep the dot directory.
+    xdg = _seed_profile(
+        firefox_home / "xdg-config/librewolf/librewolf", "xdg.default-release"
+    )
+    legacy = _seed_profile(firefox_home / ".librewolf", "legacy.default")
+
+    assert firefox.discover_profiles() == sorted(
+        (xdg.resolve(), legacy.resolve()), key=str
+    )
+
+
 def test_discovers_absolute_registered_profile(firefox_home):
     root = firefox_home / ".mozilla/firefox"
     external = firefox_home / "Browser Profiles/work"

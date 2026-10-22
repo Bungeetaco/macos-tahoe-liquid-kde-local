@@ -96,7 +96,10 @@ PlasmoidItem {
                 if (index === -3) {
                     Plasmoid.triggerSystemMenu(systemMenuButton);
                 } else if (index === -2) {
-                    appNameButton.activated();
+                    const nameButton = appNameRepeater.itemAt(0) as MenuDelegate;
+                    if (nameButton) {
+                        nameButton.activated();
+                    }
                 } else {
                     const button = buttonRepeater.itemAt(index) as MenuDelegate;
                     if (button) {
@@ -155,22 +158,32 @@ PlasmoidItem {
             }
         }
 
-        MenuDelegate {
-            id: appNameButton
-            readonly property int buttonIndex: -2
-            // Shown for every focused app, as on macOS. Many apps export no
-            // menu (Ghostty, Spotify) or an empty one (System Settings);
-            // tying the name to the menu hid it for those, or flashed it until
-            // the empty menu arrived. The window menu it opens comes from the
-            // active task, not from the app's exported menu.
-            visible: appMenuModel.activeAppName !== ""
-            text: appMenuModel.activeAppName
-            font.weight: Font.ExtraBold
-            Layout.fillHeight: !root.vertical
+        // The app name, shown for every focused app as on macOS. Many apps
+        // export no menu (Ghostty, Spotify) or an empty one (System
+        // Settings); tying the name to the menu hid it for those, or flashed
+        // it until the empty menu arrived. The window menu it opens comes from
+        // the active task, not from the app's exported menu.
+        //
+        // A Repeater, so the delegate is rebuilt on every focus change like
+        // the menu entries below: a delegate that lives across a light/dark
+        // switch keeps the old Kirigami text colour, and the name stayed dark
+        // on the dark panel after the evening switch while the entries
+        // (rebuilt on the next focus change) turned white.
+        Repeater {
+            id: appNameRepeater
+            model: appMenuModel.activeAppName !== "" ? [appMenuModel.activeAppName] : []
 
-            down: Plasmoid.currentIndex === -2
-            menuIsOpen: Plasmoid.currentIndex !== -1
-            onActivated: Plasmoid.triggerWindowMenu(this)
+            MenuDelegate {
+                required property string modelData
+                readonly property int buttonIndex: -2
+                text: modelData
+                font.weight: Font.ExtraBold
+                Layout.fillHeight: !root.vertical
+
+                down: Plasmoid.currentIndex === -2
+                menuIsOpen: Plasmoid.currentIndex !== -1
+                onActivated: Plasmoid.triggerWindowMenu(this)
+            }
         }
 
         Repeater {

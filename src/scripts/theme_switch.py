@@ -1044,7 +1044,7 @@ def _gtk4_css_is_replaceable(path: Path, themes_root: Path) -> bool:
     return False
 
 
-def _apply_local_extras(mode: str) -> None:
+def _apply_local_extras(mode: str, context: str = "user") -> None:
     # widgetStyle remains the Qt plugin name "kvantum", but the profile
     # itself must match the mode. Both SVGs contain literal surface colors;
     # respect_DE=true cannot recolor those assets.
@@ -1100,9 +1100,15 @@ def _apply_local_extras(mode: str) -> None:
             gtk4_css = gtk4_dest / "gtk.css"
             try:
                 if _gtk4_css_is_replaceable(gtk4_css, gtk_dest):
+                    target = f"gtk-{mode.capitalize()}.css"
+                    before = (os.readlink(gtk4_css)
+                              if gtk4_css.is_symlink() else None)
                     if gtk4_css.is_symlink() or gtk4_css.exists():
                         gtk4_css.unlink()
-                    gtk4_css.symlink_to(f"gtk-{mode.capitalize()}.css")
+                    gtk4_css.symlink_to(target)
+                    if before != target and context != "install":
+                        # The installer's Nautilus step restarts it itself.
+                        refresh_nautilus_soon()
                 else:
                     print("theme apply: custom gtk4 gtk.css preserved; "
                           "Nautilus theme override skipped", file=sys.stderr)
@@ -1476,6 +1482,154 @@ def cycle_widget_style_live(target: str) -> bool:
     return all(phase_ok)
 
 
+# Nautilus runs as a D-Bus-activated background service and GTK reads the
+# user stylesheet (~/.config/gtk-4.0/gtk.css) only at startup, so after a
+# light/dark switch the running service keeps painting the outgoing mode
+# until it restarts. Quit it once no window is open; D-Bus starts it again
+# on demand with the new stylesheet. Open windows are never closed for this
+# (quitting could cut a file copy short): a waiter started with kstart (which
+# outlives the oneshot theme service, and needs no init-specific service
+# manager) quits it once the last window closes.
+# Short enough to catch "close the window, open a new one" (a 20 s poll
+# missed it and the new window joined the stale process); a check is one
+# busctl property read.
+_NAUTILUS_REFRESH_POLL_SECONDS = 1
+_NAUTILUS_REFRESH_MAX_SECONDS = 13 * 3600
+
+
+def _nautilus_running() -> bool:
+    if not _have("pgrep"):
+        return False
+    try:
+        return _run_user(["pgrep", "-x", "nautilus"], timeout=5).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def _nautilus_window_count() -> int | None:
+    """Open Nautilus windows, or None when that cannot be read.
+
+    --auto-start=no: asking must never launch Nautilus."""
+    if not _have("busctl"):
+        return None
+    try:
+        reply = _run_user(
+            ["busctl", "--user", "--auto-start=no", "--json=short",
+             "get-property", "org.gnome.Nautilus",
+             "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
+             "OpenWindowsWithLocations"],
+            timeout=5, capture=True)
+    except subprocess.TimeoutExpired:
+        return None
+    if reply.returncode != 0:
+        return None
+    try:
+        return len(json.loads(reply.stdout)["data"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+_NAUTILUS_IDLE_SAMPLE_SECONDS = 2.0
+_NAUTILUS_IDLE_MAX_BYTES = 256 * 1024
+
+
+def _nautilus_io_bytes() -> int | None:
+    """Bytes Nautilus has read + written so far (/proc/<pid>/io), or None."""
+    if not _have("pgrep"):
+        return None
+    try:
+        out = _run_user(["pgrep", "-x", "nautilus"], timeout=5,
+                        capture=True).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    total = 0
+    pids = out.split()
+    for pid in pids:
+        try:
+            for line in Path(f"/proc/{pid}/io").read_text().splitlines():
+                key, _, value = line.partition(":")
+                if key in ("rchar", "wchar"):
+                    total += int(value)
+        except (OSError, ValueError):
+            return None
+    return total if pids else None
+
+
+def _nautilus_idle() -> bool:
+    """No file transfer running: Nautilus moved almost no data for a moment.
+
+    Transfers hold the application, but nothing exports that over D-Bus,
+    and the exit used below (`kill`, g_application_quit) ignores holds, so
+    a copy in progress would be cut short. A copy moves far more than this
+    threshold in two seconds; an idle Nautilus moves next to nothing."""
+    before = _nautilus_io_bytes()
+    time.sleep(_NAUTILUS_IDLE_SAMPLE_SECONDS)
+    after = _nautilus_io_bytes()
+    return (before is not None and after is not None
+            and after - before < _NAUTILUS_IDLE_MAX_BYTES)
+
+
+def _quit_nautilus() -> bool:
+    # Nautilus 51: app action "quit" only closes the windows; the
+    # --gapplication-service process keeps running. "kill" is what
+    # `nautilus --quit` uses: g_application_quit. Called only with no
+    # window open and no transfer running.
+    if not _have("gdbus"):
+        return False
+    try:
+        return _run_user(
+            ["gdbus", "call", "--session", "--dest", "org.gnome.Nautilus",
+             "--object-path", "/org/gnome/Nautilus",
+             "--method", "org.gtk.Actions.Activate", "kill", "[]", "{}"],
+            timeout=10).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def refresh_nautilus_soon() -> None:
+    """Restart an idle Nautilus now, or wait for its windows to close."""
+    if not _nautilus_running():
+        return  # the next launch reads the new stylesheet anyway
+    if _nautilus_window_count() == 0 and _nautilus_idle():
+        if not _quit_nautilus():
+            print("theme apply: Nautilus restart skipped", file=sys.stderr)
+        return
+    # Windows open, a transfer running, or unreadable: wait in the background.
+    if not _have("kstart"):
+        print("theme apply: kstart missing, Nautilus keeps its theme until "
+              "it restarts", file=sys.stderr)
+        return
+    try:
+        _run_user(["kstart", sys.executable, str(Path(__file__).resolve()),
+                   "refresh-nautilus"], timeout=10)
+    except subprocess.TimeoutExpired:
+        print("theme apply: Nautilus refresh wait not started",
+              file=sys.stderr)
+
+
+def wait_and_refresh_nautilus(
+        poll: float = _NAUTILUS_REFRESH_POLL_SECONDS,
+        limit: float = _NAUTILUS_REFRESH_MAX_SECONDS) -> int:
+    """`refresh-nautilus`: quit Nautilus as soon as no window is open.
+
+    One waiter at a time: a second switch while one waits just leaves it
+    running (the restart picks up whichever stylesheet is current then)."""
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
+    lock = open(runtime / "mac-tahoe-nautilus-refresh.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    deadline = time.monotonic() + limit
+    while time.monotonic() < deadline:
+        if not _nautilus_running():
+            return 0
+        if _nautilus_window_count() == 0 and _nautilus_idle():
+            return 0 if _quit_nautilus() else 1
+        time.sleep(poll)
+    return 1
+
+
 def _apply_unlocked(mode: str, context: str = "user") -> bool:
     """Config writes + best-effort live niceties. Returns False when the
     core config writes fail (kwriteconfig6 missing or a write error).
@@ -1512,7 +1666,7 @@ def _apply_unlocked(mode: str, context: str = "user") -> bool:
         print("theme apply: core KDE config writes failed, theme not "
               "fully applied", file=sys.stderr)
     try:
-        _apply_local_extras(mode)
+        _apply_local_extras(mode, context=context)
     except Exception as exc:
         print(f"theme apply: extras step failed, continuing: {exc!r}",
               file=sys.stderr)
@@ -1578,6 +1732,8 @@ def main(argv: list[str]) -> int:
         return 0
     if mode == "follow-system":
         return follow_system()
+    if mode == "refresh-nautilus" and len(argv) == 1:
+        return wait_and_refresh_nautilus()
     if mode == "auto":
         mode = detect_mode_by_time()
     if mode not in ("light", "dark"):

@@ -19,7 +19,7 @@
   "sddm":               true,
   "plymouth":           true,
   "apps":               true,
-  "nautilus":           true,
+  "nautilus":           false,
   "nautilus_bookmarks": true,
   "portals":            true,
   "oled_care":          true,

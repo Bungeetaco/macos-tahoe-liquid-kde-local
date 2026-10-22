@@ -355,6 +355,25 @@ Light/dark switching applies:
    theme, Aurorae window decoration, GTK theme, wallpaper.
 3. The Kvantum widget-style cycle (see below).
 
+**Nautilus restart.** Nautilus is libadwaita, so its look comes from GTK's
+user stylesheet (`~/.config/gtk-4.0/gtk.css`, a link the switcher points at
+`gtk-{Light,Dark}.css`). GTK reads that file only at startup, and Nautilus
+keeps running as a D-Bus-activated `--gapplication-service`, so it went on
+painting the outgoing mode. When the link changes (not in `install`
+context, where the Nautilus step restarts it), the switcher quits an idle
+Nautilus: no window open and under 256 KiB of read+write I/O over a 2 s
+sample (`/proc/<pid>/io`), because a running transfer is not visible over
+D-Bus and the quit ignores application holds. The quit activates the app
+action `kill` through `org.gtk.Actions.Activate` (what `nautilus --quit`
+uses, `g_application_quit`; on Nautilus 51 the `quit` action only closes
+windows and leaves the service running); D-Bus starts it again on demand.
+If windows are open or a transfer is running it never closes them: it
+starts `mac-tahoe-theme-switch refresh-nautilus` with `kstart` (which
+outlives the oneshot service, init-agnostic), and that waiter quits
+Nautilus once `OpenWindowsWithLocations` is empty and it is idle. One
+waiter at a time (lock in `$XDG_RUNTIME_DIR`). The window count uses
+`busctl --auto-start=no` so asking never launches Nautilus.
+
 Wallpaper ownership is sticky per screen. The switcher records the last
 background it applied to each monitor; once Plasma reports a different
 background on one screen, that is treated as a user choice and login plus the

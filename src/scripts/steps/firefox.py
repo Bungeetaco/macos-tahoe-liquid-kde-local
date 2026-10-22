@@ -131,6 +131,7 @@ def _candidate_roots() -> list[Path]:
     roots = [
         _xdg_config_home() / "mozilla/firefox",
         HOME / ".mozilla/firefox",
+        _xdg_config_home() / "librewolf/librewolf",
         HOME / ".librewolf",
         HOME / ".floorp",
         HOME / ".waterfox",

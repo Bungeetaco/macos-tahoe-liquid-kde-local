@@ -157,7 +157,7 @@ def _stub_apply_dependencies(monkeypatch, calls):
                         lambda mode, **kw:
                         calls.append(("wallpaper", mode)) or True)
     monkeypatch.setattr(theme_switch, "_apply_local_extras",
-                        lambda mode: calls.append(("local_extras", mode)))
+                        lambda mode, **kw: calls.append(("local_extras", mode)))
     monkeypatch.setattr(theme_switch, "_apply_lookandfeel_live",
                         lambda laf: calls.append(("laf", laf)) or True)
     monkeypatch.setattr(theme_switch, "apply_cursortheme_live",
@@ -245,7 +245,7 @@ def _prep_effect_warn_case(monkeypatch, tmp_path, kwinrc_body):
     for fn in ("write_kde_theme_config", "_apply_wallpaper",
                "apply_cursortheme_live", "cycle_widget_style_live"):
         monkeypatch.setattr(theme_switch, fn, lambda *a, **k: True)
-    monkeypatch.setattr(theme_switch, "_apply_local_extras", lambda m: None)
+    monkeypatch.setattr(theme_switch, "_apply_local_extras", lambda m, **kw: None)
     monkeypatch.setattr(theme_switch, "_apply_lookandfeel_live", lambda laf: True)
     monkeypatch.setattr(theme_switch, "_qdbus", lambda *a: True)
     monkeypatch.setattr(theme_switch.time, "sleep", lambda _s: None)
@@ -369,7 +369,7 @@ def test_apply_finishes_cycle_and_reconfigure_when_extras_raise(monkeypatch):
     monkeypatch.setattr(theme_switch, "apply_cursortheme_live",
                         lambda theme: calls.append(("cursor", theme)) or True)
 
-    def boom(_mode):
+    def boom(_mode, **_kw):
         calls.append(("extras-attempted",))
         raise OSError(17, "File exists", "/home/x/.config/gtk-4.0/assets")
 
@@ -2000,3 +2000,200 @@ def test_switch_step_openrc_uninstall_strips_crontab(sandbox, tmp_path):
               shim_dir=shim_dir)
     # uninstall reads the crontab (to filter our tag) on the OpenRC path.
     assert "crontab -l" in log_file.read_text()
+
+
+# ── Nautilus picks up the new GTK stylesheet ─────────────────────────────
+#
+# GTK reads ~/.config/gtk-4.0/gtk.css only at startup and Nautilus stays
+# running as a D-Bus-activated service, so after a switch it kept painting
+# the outgoing mode (seen 2026-10-18: light Nautilus at night). An idle
+# Nautilus is quit (D-Bus restarts it on demand); open windows are never
+# closed, a kstart'ed waiter quits it once the last one is gone.
+
+
+def _gtk4_switch_home(monkeypatch, tmp_path):
+    import theme_switch
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for variant in ("Dark", "Light"):
+        src = home / ".themes" / f"MacTahoeLiquidKde-{variant}" / "gtk-4.0"
+        src.mkdir(parents=True)
+        (src / "gtk-Dark.css").write_text("/* dark */")
+        (src / "gtk-Light.css").write_text("/* light */")
+    monkeypatch.setattr(theme_switch, "_have",
+                        lambda cmd: cmd not in ("kvantummanager", "gsettings"))
+    monkeypatch.setattr(theme_switch, "_qdbus", lambda *args: True)
+    monkeypatch.setattr(theme_switch, "flush_icon_caches", lambda: None)
+    return home
+
+
+def _fake_nautilus(monkeypatch, *, running=True, windows=(0,), idle=True):
+    """Record every command; pgrep/busctl answer from running/windows
+    (one busctl reply per call, the last one repeating)."""
+    import json as _json
+
+    import theme_switch
+
+    calls: list[list[str]] = []
+    replies = list(windows)
+    # conftest's _no_live_nautilus hides the real one; this fake replaces it.
+    monkeypatch.setattr(theme_switch, "_nautilus_running", lambda: running)
+    monkeypatch.setattr(theme_switch, "_nautilus_idle", lambda: idle)
+
+    def run_user(cmd, *, timeout, env=None, capture=False):
+        calls.append(cmd)
+        if cmd[0] == "pgrep":
+            return subprocess.CompletedProcess(cmd, 0 if running else 1, "", "")
+        if cmd[0] == "busctl":
+            n = replies.pop(0) if len(replies) > 1 else replies[0]
+            if n is None:
+                return subprocess.CompletedProcess(cmd, 1, "", "no such name")
+            data = {f"/org/gnome/Nautilus/window/{i}": ["file:///tmp"] for i in range(n)}
+            return subprocess.CompletedProcess(
+                cmd, 0, _json.dumps({"type": "a{sas}", "data": data}), "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(theme_switch, "_run_user", run_user)
+    return calls
+
+
+def _quits(calls):
+    return [c for c in calls if c[0] == "gdbus" and "Activate" in c[-4]]
+
+
+def _waiters(calls):
+    return [c for c in calls if c[0] == "kstart"]
+
+
+def test_switch_quits_idle_nautilus(monkeypatch, tmp_path):
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    calls = _fake_nautilus(monkeypatch, windows=(0,))
+
+    theme_switch._apply_local_extras("dark")
+
+    assert len(_quits(calls)) == 1
+    assert _waiters(calls) == []
+
+
+def test_switch_never_closes_open_nautilus_windows(monkeypatch, tmp_path):
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    for windows in ((2,), (None,)):  # open, or unreadable
+        calls = _fake_nautilus(monkeypatch, windows=windows)
+        (tmp_path / "home/.config/gtk-4.0/gtk.css").unlink(missing_ok=True)
+
+        theme_switch._apply_local_extras("dark")
+
+        assert _quits(calls) == []
+        assert len(_waiters(calls)) == 1
+        assert _waiters(calls)[0][-1] == "refresh-nautilus"
+
+
+def test_same_mode_or_install_leaves_nautilus_alone(monkeypatch, tmp_path):
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    _fake_nautilus(monkeypatch)
+    theme_switch._apply_local_extras("dark")
+
+    calls = _fake_nautilus(monkeypatch)
+    theme_switch._apply_local_extras("dark")  # link already points there
+    assert _quits(calls) == [] and _waiters(calls) == []
+
+    calls = _fake_nautilus(monkeypatch)
+    theme_switch._apply_local_extras("light", context="install")
+    assert _quits(calls) == [] and _waiters(calls) == []
+    assert os.readlink(tmp_path / "home/.config/gtk-4.0/gtk.css") == "gtk-Light.css"
+
+
+def test_switch_ignores_nautilus_that_is_not_running(monkeypatch, tmp_path):
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    calls = _fake_nautilus(monkeypatch, running=False)
+
+    theme_switch._apply_local_extras("dark")
+
+    assert _quits(calls) == [] and _waiters(calls) == []
+    assert not [c for c in calls if c[0] == "busctl"]
+
+
+def test_window_count_never_launches_nautilus(monkeypatch):
+    import theme_switch
+    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
+    calls = _fake_nautilus(monkeypatch, windows=(3,))
+
+    assert theme_switch._nautilus_window_count() == 3
+    assert "--auto-start=no" in calls[-1]
+
+
+def test_waiter_quits_only_after_last_window_closes(monkeypatch, tmp_path):
+    import theme_switch
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
+    calls = _fake_nautilus(monkeypatch, windows=(2, 1, 0))
+    polls = []
+
+    def counting_sleep(seconds):
+        polls.append(len(_quits(calls)))
+
+    monkeypatch.setattr(theme_switch.time, "sleep", counting_sleep)
+
+    assert theme_switch.wait_and_refresh_nautilus(poll=0, limit=60) == 0
+    assert polls == [0, 0]  # still waiting while windows were open
+    assert len(_quits(calls)) == 1
+
+
+def test_only_one_waiter_runs_at_a_time(monkeypatch, tmp_path):
+    import fcntl
+
+    import theme_switch
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
+    calls = _fake_nautilus(monkeypatch, windows=(0,))
+    with open(tmp_path / "mac-tahoe-nautilus-refresh.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert theme_switch.wait_and_refresh_nautilus(poll=0, limit=60) == 0
+    assert calls == []  # the second waiter left it to the first
+
+
+def test_waiter_polls_fast_enough_to_catch_a_reopened_window():
+    """Closing the last window and opening a new one takes a few seconds; a
+    20 s poll missed that gap and the new window kept the old theme."""
+    import theme_switch
+    assert theme_switch._NAUTILUS_REFRESH_POLL_SECONDS <= 1
+
+
+def test_exit_uses_kill_because_quit_only_closes_windows(monkeypatch, tmp_path):
+    """Nautilus 51's "quit" action only closes windows; the background
+    service stays, so the switch never took effect. "kill" exits it."""
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    calls = _fake_nautilus(monkeypatch, windows=(0,))
+
+    theme_switch._apply_local_extras("dark")
+
+    assert [c[-3] for c in _quits(calls)] == ["kill"]
+
+
+def test_busy_nautilus_without_windows_is_not_killed(monkeypatch, tmp_path):
+    """A transfer can run with every window closed; kill would cut it."""
+    import theme_switch
+    _gtk4_switch_home(monkeypatch, tmp_path)
+    calls = _fake_nautilus(monkeypatch, windows=(0,), idle=False)
+
+    theme_switch._apply_local_extras("dark")
+
+    assert _quits(calls) == []
+    assert len(_waiters(calls)) == 1
+
+
+def test_idle_check_reads_nautilus_io(monkeypatch):
+    import theme_switch
+    samples = iter([1_000_000, 1_000_000 + 10_000, 5_000_000, 5_000_000 + 10_000_000])
+    monkeypatch.setattr(theme_switch, "_nautilus_io_bytes", lambda: next(samples))
+    monkeypatch.setattr(theme_switch.time, "sleep", lambda s: None)
+    assert theme_switch._nautilus_idle() is True      # 10 kB in the window
+    assert theme_switch._nautilus_idle() is False     # 10 MB: a copy
+
