@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for considering a contribution. This project is GPL-3.0 — forks are welcome, but anything you redistribute has to stay open under the same license and keep the copyright notices intact. No warranty, no liability.
+Thanks for considering a contribution. The project as a whole is GPL-3.0; individual component licenses remain applicable. Preserve copyright and license notices, identify distributed modifications, and meet the applicable source-distribution obligations. See [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE). Contributors retain ownership of their work; no copyright assignment is requested. The applicable licenses describe the warranty and liability limits.
 
 ## Before you start
 
@@ -103,6 +103,51 @@ If you add a step that talks to the live session (`user_service_manager_command`
 MAC_TAHOE_SKIP_LIVE_SAFETY_NET=1 ./test         # CI / no-live-session
 ```
 
+For the desktop-redirection and corner-overlap regressions (#77/#89), the
+isolated capture probe also supports these modes (use a new output directory
+for every run):
+
+```sh
+python tests/acrylic_glass_capture.py --plugin /path/to/kwin4_effect_shapecorners.so --rounded-shaders /path/to/built/shaders --companion-plugin /path/to/liquidglass.so --identity org.kde.dolphin --output /tmp/corners-combined
+python tests/acrylic_glass_capture.py --plugin /path/to/kwin4_effect_shapecorners.so --rounded-shaders /path/to/built/shaders --desktop-surface --backend xcb --identity plasmashell --output /tmp/corners-desktop
+```
+
+The combined probe verifies visible glass inside a translucent client and zero
+leakage into the corner cutouts, with grain enabled. Repeat with `--scale 2`
+and an unpatched Acrylic Glass control. The desktop probe uses a synthetic
+Xwayland desktop surface explicitly included in ShapeCorners; it must remain
+pixel-identical with the effect enabled. An unpatched Rounded Corners control
+must fail. This does not reproduce Plasma's complete edit-mode UI or qualify
+NVIDIA hardware. `MTTKDE_ROUNDED_CORNERS_ARCHIVE` also enables the native
+eligibility regression in `tests/test_corner_rendering.py`.
+
+For menu and SVG visual checks, build the two unprivileged probe helpers:
+
+```sh
+cmake -S tests/native -B build/menu-probe
+cmake --build build/menu-probe -j 2
+python tests/menu_visual_probe.py --glass /path/to/liquidglass.so --rounded /path/to/kwin4_effect_shapecorners.so --shaders /path/to/built/shaders --output build/menu-capture
+QT_QPA_PLATFORM=offscreen build/menu-probe/menu-svg-frames "$PWD/src/offline/plasma-theme/MacTahoeLiquidKde-Light" build/plasma-frames.png
+```
+
+The menu probe requires KWayland, KSvg, PyQt6, GTK3/GTK4 introspection,
+KWin, Xwayland, Spectacle, qdbus6 and kbuildsycoca6. It stages bundled assets
+and the installer preset in a private home/configuration and D-Bus session;
+it never installs plugins or changes the running desktop. The pointer helper
+verifies the private compositor's D-Bus PID before sending input. Output must
+be a new directory. `--pointer` can select a helper built elsewhere.
+
+Repeat with `--mode Dark`, `--backend xcb` and `--scale 1.25`.
+`--cases` selects individual menu, context, submenu, combo, tooltip, dialog,
+Plasma, GTK3 menu/popover and GTK4 popover cases. Each successful case records
+real effect-on/off screenshots; the probe also verifies the mapped plugin's
+path and inode. The Qt clients request a second paint after asynchronous
+blur-capability discovery, so these are settled-state captures, not a claim
+that every external application's first frame already requests blur correctly.
+The SVG helper renders five frame families through KSvg, including tooltip,
+dialog and panel backgrounds. See [recorded validation](tests/native/menu_visual_validation.md)
+for results and limits.
+
 For a Rounded Corners release-pin update, review the full upstream diff and
 verify the tag, commit and archive SHA-256 together. Run the opt-in native
 build test in an unprivileged, network-disabled container with the target
@@ -136,7 +181,19 @@ Add `--backend xcb` to exercise Xwayland clients (requires Xwayland), or
 `--identity VirtualBox --expect changed` to verify that the manager's identity
 still receives glass. The probe checks the compositor's D-Bus owner PID
 before toggling effects. This checks the glass interference from #90, not
-a real VirtualBox guest or the separate rounded-corner reports.
+a real VirtualBox guest.
+
+For a general blur regression, use `--identity AcrylicProbe --expect changed`.
+Use `--renderer hardware` and expose a render node in containers when KWin
+requires one (6.8); this does not connect to the host's desktop session.
+The probe builds a private desktop-entry cache for Spectacle authorization.
+
+For Rounded Corners, pass its built plugin with
+`--rounded-shaders /path/to/build/src/shaders`. The probe draws an opaque
+window with an asymmetric decoration shadow and a red outline, then checks
+that the outline meets the window bottom. Run the unpatched v0.10.0 control
+as well: on the affected 6.8 path it displaces the outline by 24 pixels.
+The patched shader must align the outline on 6.6, 6.7 and 6.8.
 
 ## Branching and commits
 
@@ -184,7 +241,28 @@ See [CLAUDE.md](CLAUDE.md) for the full convention list.
 
 ## i18n
 
-User-facing strings in QML go through `i18n("…")` from `org.kde.kirigami` / `QtCore`. Don't hardcode English (or any other language) strings in plasmoid UI. The installer's CLI output (`ok()` / `info()` / `warn()` / `fail()`) is English-only by design — keep messages short and actionable.
+User-facing widget strings use KDE's native `i18n()` catalogs. Keep category
+identity and other control flow independent of translated display names.
+Inherited Dock strings retain KDE's taskmanager domain; project-specific
+strings use the project's own domains.
+
+The installer supports English, Spanish, Simplified Chinese, Brazilian Portuguese
+and German. Brazilian Portuguese and German also cover project-owned CLI logs,
+help, recovery diagnostics and Acrylic Glass settings. Maintain their complete
+message catalogs in `src/scripts/locales/pt_BR.json` and `de.json`. Use
+`tr("Complete message: {path}", path=path)` before logging; never interpolate
+before translation. Translate display labels separately, preserving commands,
+paths, configuration values and external tool diagnostics. `step()` translates
+its own message and records a stable source key for progress classification.
+
+After editing widget or Acrylic Glass strings, run
+`python3 src/scripts/build_translations.py` with gettext's `msgfmt` available.
+Commit the generated `.po` and `.mo` files together. Update localized metadata
+alongside its English source. `tests/test_multilanguage.py` checks coverage,
+placeholders, locale aliases, progress classification and installed helpers
+without access to the checkout. Check both languages visually for clipped text.
+Standalone theme-switch and OLED-care executables embed the localization runtime
+at installation; Nix installs the runtime and catalogs beside the scripts.
 
 ## What NOT to do
 
@@ -210,3 +288,71 @@ Triage is best-effort — this project runs on the side. PRs always move faster 
 ## Code of conduct
 
 Be a decent human. I'll close anything abusive, off-topic, or trying to drag this project into a fight that isn't about the code.
+
+## Documentation screenshots
+
+Every release requires a new complete capture. Use `./release-screenshots`,
+not the older single-window helper, for publication. The release workflow
+verifies committed provenance before creating the GitHub release. Never use
+old images to fill a failed or rejected case. Main README desktop galleries
+show Files and About This Computer separately in both modes. Each frame must
+contain only its featured application with that window focused; capture and
+release validation reject combined or unfocused desktops. Distro qualification
+screenshots are outside this gallery rule.
+
+1. Finish the source changes, set `VERSION`, and commit the release candidate.
+2. Run `./release-screenshots capture --ref HEAD --vm-image /path/to/neon-base.qcow2 --output build/captures/vVERSION`.
+   The output directory must be new. The runner checks the VM SHA-256 against
+   `src/scripts/release_capture_profile.json`, creates a fresh disposable overlay
+   for each edition, installs the exact Git archive, and captures both modes
+   sequentially. It never mounts the host home or sends input to the host.
+3. Inspect **every** PNG in `frames/` at full size. Record decisions with
+   `./release-screenshots review --bundle build/captures/vVERSION --approve FRAME...`
+   or `--reject FRAME...`. Names are the PNG basenames without `.png`.
+   Review is bound to the manifest and image hashes. A rejected or missing
+   frame blocks staging and publication; fix the source and recapture.
+4. Stage Tahoe with `./release-screenshots stage --bundle build/captures/vVERSION --edition tahoe --destination .`.
+   Stage Golden Gate from the same reviewed bundle using `--edition golden-gate`
+   and its checkout as `--destination`. Both versions must already match.
+   Staging gives each image a filename containing its content SHA-256 prefix,
+   updates README URLs, and removes replaced images and obsolete aliases.
+5. Commit the screenshots. This commit may change only `src/screenshots/`
+   and README screenshot filename hashes relative to the captured candidate;
+   other changes require recapture.
+   Run `./release-screenshots verify`. Push the version tag to trigger the
+   gated release workflow. Its release title is exactly `vVERSION`.
+   Pin Golden Gate to that published Tahoe commit and verified archive, commit
+   its screenshots and pin, then run the Tahoe tool with
+   `--repo /path/to/golden-gate verify --tahoe-repo /path/to/tahoe` before its tag.
+
+The sealed reference image is a maintainer artifact, not a downloaded rolling
+image. Keep a backup matching the profile checksum. It contains the KDE neon
+SDK, screenshot/Plymouth tools and the fixed desktop app inventory. Installation
+must not change its package inventory. Replacing it requires an explicit
+profile/checksum update and a fresh reviewed capture. The local reference copy
+is `build/release-capture/neon-base.qcow2`; provide `--vm-image` on other hosts.
+The capture host needs Python with Pillow, QEMU with KVM and EGL/virgl support,
+OpenSSH and `sshpass`. Publication additionally requires an authenticated `gh`.
+
+The profile fixes 3840×2160 output, 2× scale, locale, timezone, clock, Documents
+fixtures, pinned apps, window positions and pointer position. Each frame must
+settle to two identical consecutive captures. The active effect identity must
+match the captured source. Provenance excludes screenshot outputs and normalizes
+README screenshot filename hashes to avoid a circular commit hash. This makes the capture procedure repeatable; it does
+not promise identical pixels across different host GPUs/QEMU versions. Keep
+the same capture host for comparisons and retain each bundle with its logs.
+
+Capture only in a disposable VM. `src/scripts/screenshots` refuses a host
+session and checks Plasma, Qt, Kvantum, GTK preferences and the active GTK 4
+stylesheet before capturing. A successful theme-switch command alone is not
+proof that applications changed appearance. Stale or custom CSS must be
+reviewed in the guest; the checker never overwrites it.
+
+Full-desktop captures must also call `screenshot_checks.check_files_pixels`
+with the captured image, requested mode, native window metadata and output
+scale. The Documents fixture uses folders in its first row and an empty lower
+content area. The check requires the actual Nautilus Documents window and
+rejects a dark Files surface in a light capture, or the reverse. Keep a rejected
+mixed-theme frame as a negative control. Do not apply the brightness check to
+the Dock or translucent popups: their material can show the wallpaper through
+it. Review every image before replacing published screenshots.

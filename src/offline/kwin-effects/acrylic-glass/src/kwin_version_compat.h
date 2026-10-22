@@ -56,58 +56,12 @@
 #define ACRYLIC_GLASS_PRESENT_TIME_ARG , presentTime
 #endif
 
-/*
- * KWin 6.8 dropped snapToPixelGrid()/snapToPixelGridF() from
- * core/pixelgrid.h, leaving only snapToPixels(), which snaps a logical value
- * and returns it in logical units. The blur pass snaps rects that are already
- * in device pixels, so it keeps the old rounding. GLASS_KWIN_68 is defined by
- * CMake for KWin >= 6.7.80; the bodies are verbatim from KWin 6.7.5.
- */
-/*
- * KWin 6.8 (from 6.7.80) made Effect::drawWindow() and
- * EffectsHandler::drawWindow() return a [[nodiscard]] bool, the paint result
- * that has to travel back up the effect chain. The effect's override returns
- * it on 6.8 and stays void before.
- */
+/// 6.8 changed Effect::drawWindow() to return bool ([[nodiscard]]):
+/// true when the window was actually painted.
 #ifdef GLASS_KWIN_68
-#define ACRYLIC_GLASS_DRAW_RESULT bool
-#define ACRYLIC_GLASS_RETURN_DRAW return
+#define ACRYLIC_GLASS_KWIN_6_8 1
+using AcrylicGlassDrawWindowResult = bool;
 #else
-#define ACRYLIC_GLASS_DRAW_RESULT void
-#define ACRYLIC_GLASS_RETURN_DRAW
+#define ACRYLIC_GLASS_KWIN_6_8 0
+using AcrylicGlassDrawWindowResult = void;
 #endif
-
-#ifdef GLASS_KWIN_68
-#include <QPointF>
-#include <QRect>
-#include <QRectF>
-#include <cmath>
-
-namespace KWin
-{
-
-inline QPoint snapToPixelGrid(const QPointF &point)
-{
-    return QPoint(std::round(point.x()), std::round(point.y()));
-}
-
-inline QPointF snapToPixelGridF(const QPointF &point)
-{
-    return QPointF(std::round(point.x()), std::round(point.y()));
-}
-
-inline QRect snapToPixelGrid(const QRectF &rect)
-{
-    const QPoint topLeft = snapToPixelGrid(rect.topLeft());
-    const QPoint bottomRight = snapToPixelGrid(rect.bottomRight());
-    return QRect(topLeft.x(), topLeft.y(), bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y());
-}
-
-inline QRectF snapToPixelGridF(const QRectF &rect)
-{
-    return QRectF(snapToPixelGridF(rect.topLeft()), snapToPixelGridF(rect.bottomRight()));
-}
-
-} // namespace KWin
-#endif
-

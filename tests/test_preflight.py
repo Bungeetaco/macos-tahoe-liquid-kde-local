@@ -307,7 +307,7 @@ def test_qt6_raises_when_no_tools_and_no_fallback_dir(monkeypatch, tmp_path):
 
 
 def test_install_destinations_anchor_to_qmake6_libdir(monkeypatch, tmp_path):
-    """Failure mode (Gentoo): qmake6 reports
+    """Failure mode (openSUSE): qmake6 reports
     ``/usr/lib64/qt6/plugins`` but the installer hardcodes
     ``/usr/lib/qt6/plugins`` for its writes. Every Qt destination
     must be rooted at the qmake6-reported dir; this test
@@ -328,6 +328,7 @@ def test_install_destinations_anchor_to_qmake6_libdir(monkeypatch, tmp_path):
         ("globalmenu QML",       globalmenu.DEST_QML_DIR,        fake_qml),
         ("taskmanager .so",      plasmoids.TASKMANAGER_DEST_SO,  fake_plugins),
         ("taskmanager QML",      plasmoids.TASKMANAGER_DEST_QML, fake_qml),
+        ("launcher QML",         plasmoids.LAUNCHER_DEST_QML, fake_qml),
         ("acrylic-glass plugin", acrylic_glass._plugin_dir(),    fake_plugins),
         ("kvantum plugin",       kvantum._engine_destination(), fake_plugins),
         ("rounded-corners plugin", rounded_corners._plugin_dir(), fake_plugins),
@@ -515,6 +516,27 @@ def test_plasma_version_falls_back_to_package_metadata_after_timeout(monkeypatch
         ["plasmashell", "-v"],
         ["rpm", "-q", "--qf", "%{VERSION}\\n", "plasma6-workspace"],
     ]
+
+
+@pytest.mark.parametrize("version,accepted", [
+    ("4:6.3.6-2", False), ("4:6.6.0-1", True), ("4:6.7.4-2", True),
+])
+def test_debian_plasma_package_version_keeps_minimum(monkeypatch, version, accepted):
+    from types import SimpleNamespace
+    import distro
+
+    monkeypatch.setattr(distro, "current_distro", lambda: "debian")
+    monkeypatch.setattr(distro, "distro_id_like", lambda: ())
+    monkeypatch.setattr(preflight.shutil, "which", lambda cmd: f"/usr/bin/{cmd}")
+
+    def run(argv, **kwargs):
+        if argv[0] == "plasmashell":
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
+        assert argv == ["dpkg-query", "-W", "-f=${Version}\n", "plasma-workspace"]
+        return SimpleNamespace(returncode=0, stdout=version + "\n", stderr="")
+
+    monkeypatch.setattr(preflight, "run_user", run)
+    assert preflight._check_plasma_version() is accepted
 
 
 # ── 5. KDE config tools ─────────────────────────────────────────────

@@ -1,10 +1,11 @@
 """KWin 6.8 compatibility for the Acrylic Glass effect.
 
-KWin 6.8 (from 6.7.80) removed snapToPixelGrid()/snapToPixelGridF() from
-core/pixelgrid.h and made Effect::drawWindow() return a [[nodiscard]] bool.
-Either change alone stops the effect compiling, which is how a KWin update
-broke every reinstall. The static guards keep the port in place across
-upstream merges; the native build proves it against the host's KWin.
+KWin 6.8 (from the 6.7.90 beta) removed snapToPixelGrid()/snapToPixelGridF()
+from core/pixelgrid.h and made Effect::drawWindow() return a [[nodiscard]]
+bool. Either change alone stops the effect compiling, which is how a KWin
+update broke every reinstall. Upstream ported the effect in v0.55+; these
+static guards keep that port in place across merges, and the native build
+proves it against the host's KWin.
 """
 
 import os
@@ -27,38 +28,40 @@ def test_cmake_derives_the_68_flag_for_both_backends():
     top = _read("CMakeLists.txt")
     assert "set(GLASS_KWIN_68_WAYLAND ON)" in top
     assert "set(GLASS_KWIN_68_X11 ON)" in top
-    # 6.7.80 is the 6.8 development floor, not 6.8: dev snapshots already
+    # 6.7.90 (the 6.8 beta) is the floor, not 6.8: pre-releases already
     # carry the new API.
-    assert top.count("VERSION_GREATER_EQUAL 6.7.80") == 2
+    assert top.count("VERSION_GREATER_EQUAL 6.7.90") == 2
 
     src = _read("src/CMakeLists.txt")
     assert "target_compile_definitions(liquidglass PRIVATE GLASS_KWIN_68)" in src
     assert "target_compile_definitions(liquidglass_x11 PRIVATE GLASS_KWIN_68)" in src
 
 
-def test_compat_header_reprovides_the_removed_pixel_grid_helpers():
-    header = _read("src/kwin_version_compat.h")
-    gated = header.split("#ifdef GLASS_KWIN_68\n#include <QPointF>", 1)
-    assert len(gated) == 2, "the 6.8 helpers must sit behind GLASS_KWIN_68"
-    body = gated[1]
+def test_effect_reprovides_the_removed_pixel_grid_helpers():
+    effect = _read("src/effect.cpp")
     for signature in (
-        "inline QPoint snapToPixelGrid(const QPointF &point)",
-        "inline QPointF snapToPixelGridF(const QPointF &point)",
-        "inline QRect snapToPixelGrid(const QRectF &rect)",
-        "inline QRectF snapToPixelGridF(const QRectF &rect)",
+        "inline QRectF agSnapToPixelGridF(const QRectF& rect)",
+        "inline QRect agSnapToPixelGrid(const QRectF& rect)",
     ):
-        assert signature in body, signature
+        assert signature in effect, signature
+    # Every call goes through the local names, so no KWin version can
+    # resolve to the removed (or a differently-rounding) KWin helper.
+    assert not re.search(r"(?<![A-Za-z_])snapToPixelGridF?\(", effect)
+    assert "agSnapToPixelGrid(" in effect.split("void BlurEffect::blur(", 1)[1]
 
 
 def test_draw_window_returns_the_paint_result_on_68():
     header = _read("src/kwin_version_compat.h")
-    assert re.search(r"#ifdef GLASS_KWIN_68\n#define ACRYLIC_GLASS_DRAW_RESULT bool\n"
-                     r"#define ACRYLIC_GLASS_RETURN_DRAW return\n#else\n"
-                     r"#define ACRYLIC_GLASS_DRAW_RESULT void\n", header)
-    assert "ACRYLIC_GLASS_DRAW_RESULT drawWindow(" in _read("src/effect.h")
+    assert re.search(r"#ifdef GLASS_KWIN_68\n#define ACRYLIC_GLASS_KWIN_6_8 1\n"
+                     r"using AcrylicGlassDrawWindowResult = bool;\n#else\n"
+                     r"#define ACRYLIC_GLASS_KWIN_6_8 0\n"
+                     r"using AcrylicGlassDrawWindowResult = void;\n", header)
+    assert "AcrylicGlassDrawWindowResult drawWindow(" in _read("src/effect.h")
     effect = _read("src/effect.cpp")
-    assert "ACRYLIC_GLASS_DRAW_RESULT BlurEffect::drawWindow(" in effect
-    assert "ACRYLIC_GLASS_RETURN_DRAW effects->drawWindow(" in effect
+    body = effect.split("AcrylicGlassDrawWindowResult BlurEffect::drawWindow(", 1)
+    assert len(body) == 2
+    assert re.search(r"#if ACRYLIC_GLASS_KWIN_6_8\n\s+return effects->drawWindow\(",
+                     body[1].split("\n}\n", 1)[0])
 
 
 @pytest.mark.skipif(

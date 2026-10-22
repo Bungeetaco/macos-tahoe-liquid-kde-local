@@ -8,6 +8,7 @@
 #pragma once
 
 #include "kwin_version_compat.h"
+#include "roundedblurshape.h"
 
 #include "effect/effect.h"
 #include "opengl/glutils.h"
@@ -63,6 +64,9 @@ struct BlurEffectData
 
     /** Subregion of the server-side decoration marked as blur-able. */
     std::optional<Region> frame;
+
+    /** Client surface geometry, excluding transparent shadow margins. */
+    std::optional<ClientBlurShape> clientShape;
 
     /**
      * Render scratch space keyed by the view it belongs to. Different
@@ -146,7 +150,7 @@ public:
     /// The main entry point — KWin asks us to paint window ``w``; we
     /// either delegate to ``blur()`` (when blur is wanted) or fall back
     /// to the default opaque draw.
-    ACRYLIC_GLASS_DRAW_RESULT drawWindow(const RenderTarget& renderTarget, const RenderViewport& viewport, EffectWindow* w, int mask, const Region& deviceRegion,
+    AcrylicGlassDrawWindowResult drawWindow(const RenderTarget& renderTarget, const RenderViewport& viewport, EffectWindow* w, int mask, const Region& deviceRegion,
         WindowPaintData& data) override;
 
     /// Tells KWin we provide the ``Blur`` Feature — kcm/effects UI
@@ -155,6 +159,7 @@ public:
 
     /// True while any window currently has a blur region applied.
     bool isActive() const override;
+    QString debug(const QString &parameter) const override;
 
     /// Effect-chain ordering. 20 sits between the standard blur slot
     /// and the post-window-decoration effects.
@@ -258,6 +263,7 @@ private:
         int halfpixelLocation;
         int boxLocation;
         int cornerRadiusLocation;
+        int cornerSquircleLocation;
         int opacityLocation;
 
         int blurSizeLocation;
@@ -266,7 +272,13 @@ private:
         int refractionWidthLocation;
         int highlightWidthLocation;
         int highlightStrengthLocation;
-        int blurTypeLocation;
+        int darkGradientOverlayLocation;
+        int materialOpacityLocation;
+        int centerOpacityLocation;
+        int dockSurfaceLocation;
+        int backgroundSizeLocation;
+        int gradientTopLocation;
+        int gradientBottomLocation;
     } m_roundedOnscreenPass;
 
     /// Dual Kawase downsample (halves resolution per iteration).
@@ -294,6 +306,11 @@ private:
         std::unique_ptr<GLShader> shader;
         int mvpMatrixLocation;
         int noiseTextureSizeLocation;
+        int boxLocation;
+        int blurSizeLocation;
+        int cornerRadiusLocation;
+        int cornerSquircleLocation;
+        int opacityLocation;
 
         std::unique_ptr<GLTexture> noiseTexture;
         qreal noiseTextureScale = 1.0;
@@ -325,10 +342,14 @@ private:
     float m_refractionWidth; ///< Pixel width of the rim-concentrated effect band.
     float m_highlightWidth; ///< Pixel width of the bright glass rim.
     float m_highlightStrength; ///< Rim intensity multiplier.
-    int m_blurType; ///< Final-pass kernel: 0=Gaussian, 1=Box, 2=Lens (bokeh).
+    bool m_darkGradientOverlay = false;
+    float m_materialOpacity = 1.0f;
+    QVector4D m_gradientTop;
+    QVector4D m_gradientBottom;
 
     size_t m_iterationCount; ///< Number of Kawase halve/double passes (drives texture chain length).
     float m_offset; ///< Kawase tap offset; 0.0 means "no blur, passthrough".
+    float m_dockOffset; ///< Compact Dock pyramid tap spacing, increasing with BlurStrength.
     int m_expandSize; ///< Pixels of dirty-region expansion needed for taps near the rim.
     int m_noiseStrength; ///< 0..N grain intensity; 0 disables the noise pass entirely.
 

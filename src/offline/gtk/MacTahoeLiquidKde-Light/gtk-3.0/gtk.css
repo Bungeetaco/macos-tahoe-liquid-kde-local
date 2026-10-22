@@ -657,7 +657,7 @@ assistant .sidebar label.highlight {
 .osd .scale-popup, popover.background.osd, popover.background.magnifier, .csd popover.background.osd, .csd popover.background.magnifier, .osd {
   color: #d3d7df;
   border: none;
-  background-color: rgba(42, 42, 42, 0.96);
+  background-color: rgba(42, 42, 42, 0.98);
   background-clip: padding-box;
   box-shadow: none;
 }
@@ -2727,7 +2727,7 @@ popover.background {
   padding: 0;
   border-radius: 12px;
   background-clip: border-box;
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
   box-shadow: 0 3px 6px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.03);
 }
 
@@ -2746,7 +2746,7 @@ popover.background label.separator {
 }
 
 popover.background entry {
-  background-color: mix(#242424,rgba(255, 255, 255, 0.96),0.95);
+  background-color: mix(#242424,rgba(255, 255, 255, 0.98),0.95);
 }
 
 popover.background > list,
@@ -4898,22 +4898,22 @@ decoration {
   transition: none;
   border-radius: 24px;
   border-width: 0px;
-  box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.25), 0 8px 8px 0 rgba(0, 0, 0, 0.25), 0 16px 16px 0 rgba(0, 0, 0, 0.25), 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
   margin: 10px;
 }
 
 decoration:backdrop {
   transition: box-shadow 150ms cubic-bezier(0, 0, 0.2, 1);
-  box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08), 0 8px 8px 0 rgba(0, 0, 0, 0.08), 0 16px 16px 0 transparent, 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
 }
 
 .tiled decoration, .tiled-top decoration, .tiled-right decoration, .tiled-bottom decoration, .tiled-left decoration {
   border-radius: 0;
-  box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.25), 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
 }
 
 .tiled decoration:backdrop, .tiled-top decoration:backdrop, .tiled-right decoration:backdrop, .tiled-bottom decoration:backdrop, .tiled-left decoration:backdrop {
-  box-shadow: 0 3px 3px 0 rgba(0, 0, 0, 0.08), 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
 }
 
 .maximized decoration {
@@ -4936,7 +4936,7 @@ decoration:backdrop {
 }
 
 .ssd decoration, .ssd decoration.backdrop {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
 }
 
 .ssd decoration.maximized, .ssd decoration.tiled {
@@ -4951,12 +4951,12 @@ decoration:backdrop {
 
 .csd.popup decoration {
   border-radius: 12px;
-  box-shadow: 0 5px 8px rgba(0, 0, 0, 0.25), 0 8px 15px rgba(0, 0, 0, 0.08), 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
 }
 
 tooltip.csd decoration {
   border-radius: 24px;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.25);
+  box-shadow: none;
 }
 
 messagedialog.csd decoration {
@@ -7824,7 +7824,7 @@ window.background.csd.unified headerbar, window.background.csd.unified headerbar
 }
 
 window.background.csd.unified > decoration-overlay {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+  box-shadow: none;
 }
 
 window.background.csd.unified,
@@ -7926,7 +7926,7 @@ window.background:not(.csd):not(.popup) > widget > button > button label {
 
 window.background:not(.csd):not(.popup) > menu,
 window.background:not(.csd):not(.popup) > menu > menu {
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
 }
 
 window.background:not(.csd):not(.popup) > menu > menuitem {
@@ -7985,7 +7985,7 @@ window.background:not(.csd):not(.popup) > window > menu menuitem {
 
 #MozillaGtkWidget > window.background > menu {
   border: none;
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
   border-radius: 2px;
 }
 
@@ -8510,7 +8510,7 @@ menubar.-vala-panel-background > menuitem:disabled {
 }
 
 .xapp-status-icon-menu-window > decoration {
-  box-shadow: 0 5px 8px rgba(0, 0, 0, 0.25), 0 8px 15px rgba(0, 0, 0, 0.08), 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: none;
   transition: none;
   margin: 0;
 }
@@ -8895,7 +8895,7 @@ MsdOsdWindow.background.osd .trough {
   padding: 0;
   border: 1px solid alpha(currentColor,0.2);
   border-radius: 24px;
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
   background-clip: padding-box;
   box-shadow: 0 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.03);
 }
@@ -10991,7 +10991,7 @@ menu#selection menuitem,
 }
 
 .menubar.panel popover list row.activatable > widget > revealer > deck > overlay > grid {
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: rgba(255, 255, 255, 0.98);
   border-radius: 6px;
   box-shadow: 0 2px 3px rgba(0, 0, 0, 0.25), inset 0 1px #f5f5f5, 0 0 0 2px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
@@ -11492,7 +11492,7 @@ scale.warmth trough {
 .terminal-window headerbar.titlebar.default-decoration {
   background-color: #ffffff;
   border-bottom: 1px solid mix(black,#ffffff,0.88);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.65);
+  box-shadow: none;
 }
 
 .terminal-window headerbar.titlebar.default-decoration:backdrop {

@@ -2,6 +2,7 @@ import QtQuick 2.12
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.0
 import org.kde.draganddrop 2.0
+import org.kde.plasma.private.kicker as Kicker
 
 ColumnLayout {
 	id: allApps
@@ -27,7 +28,7 @@ ColumnLayout {
 
 	property Component preferredAppsViewComponent:
 		showItemsInList ? applicationsListViewComponent
-		: selectedIsAllApps ? applicationsCategorizedViewComponent
+		: selectedIsAllApps && !main.detachedSearch ? applicationsCategorizedViewComponent
 		: applicationsGridViewComponent
 
 	property alias viewItem: appViewLoader.item
@@ -47,7 +48,8 @@ ColumnLayout {
 				modelIndex: -1,
 				icon: "favorite",
 				isAllApps: false,
-				isFavorites: true
+				isFavorites: true,
+				isSuggestions: false
 			});
 		}
 
@@ -67,11 +69,12 @@ ColumnLayout {
 			var isAllApps = (sub.description === "KICKER_ALL_MODEL");
 			if (isAllApps) {
 				allAppsFound = sub;
+				categoryName = i18n("Apps");
 			}
 
-			// Rename "Recent Applications" / "Recent Documents" to "Suggestions"
-			if (categoryName.toLowerCase().indexOf("recent") !== -1) {
-				categoryName = "Suggestions";
+			var isSuggestions = sub instanceof Kicker.RecentUsageModel;
+			if (isSuggestions) {
+				categoryName = i18n("Suggestions");
 			}
 
 			categories.push({
@@ -79,7 +82,8 @@ ColumnLayout {
 				modelIndex: i,
 				icon: categoryIcon,
 				isAllApps: isAllApps,
-				isFavorites: false
+				isFavorites: false,
+				isSuggestions: isSuggestions
 			});
 		}
 		allApps.allAppsModel = allAppsFound;
@@ -91,6 +95,10 @@ ColumnLayout {
 	property var selectedModelIndex: null
 
 	onAppsCategoriesListChanged: syncSelection()
+	Connections {
+		target: main
+		function onDetachedSearchChanged() { Qt.callLater(allApps.syncSelection); }
+	}
 
 	function syncSelection() {
 		if (!appsCategoriesList.length) {
@@ -98,13 +106,14 @@ ColumnLayout {
 		}
 		var pos = 0;
 		for (var i = 0; i < appsCategoriesList.length; i++) {
-			if (appsCategoriesList[i].modelIndex === selectedModelIndex) {
+			if (appsCategoriesList[i].modelIndex === selectedModelIndex
+				|| (selectedModelIndex === null && main.detachedSearch && appsCategoriesList[i].isAllApps)) {
 				pos = i;
 				break;
 			}
 		}
 		categorySwitcher.currentIndex = pos;
-		updateShowedModel(appsCategoriesList[pos].modelIndex);
+		currentModel = modelForCategory(appsCategoriesList[pos]);
 	}
 
 	property var slicedCategories: {
@@ -113,7 +122,7 @@ ColumnLayout {
 		// itself are their own tabs, so drop them here.
 		return appsCategoriesList.filter(function (c) {
 			return !c.isAllApps && !c.isFavorites
-				&& c.name !== "Suggestions";
+				&& !c.isSuggestions;
 		});
 	}
 
@@ -135,8 +144,9 @@ ColumnLayout {
 	AppCategorySwitcher {
 		id: categorySwitcher
 
-		Layout.preferredWidth: parent.width-fs.innerPadding
-    	Layout.preferredHeight: visible ? 40 : 0
+		Layout.preferredWidth: parent.width - (main.detachedSearch ? 0 : fs.innerPadding)
+		Layout.preferredHeight: visible ? Math.max(main.categoryHeight, implicitHeight) : 0
+		Layout.minimumHeight: Layout.preferredHeight
 		model: appsCategoriesList
 		visible: true
 
@@ -148,6 +158,7 @@ ColumnLayout {
 	// Separator below the tabs, mirroring the one above them in
 	// MainView so the capsule row sits between two lines.
 	Rectangle {
+		visible: !main.detachedSearch
 		Layout.fillWidth: true
 		Layout.rightMargin: fs.innerPadding
 		Layout.topMargin: 6
@@ -161,6 +172,7 @@ ColumnLayout {
 		
 		Layout.fillHeight: true		
 		Layout.fillWidth: true
+		Layout.topMargin: main.gridTopSpacing
 		
 		sourceComponent: preferredAppsViewComponent
 		active: true
@@ -189,10 +201,11 @@ ColumnLayout {
 		AppGridView {
 			id: grid
 			anchors.fill: parent
-			anchors.leftMargin: fs.innerPadding / 2
+			anchors.leftMargin: main.detachedSearch ? 0 : fs.innerPadding / 2
 			
 			model: currentModel
 			canMoveWithKeyboard: true
+			showFavorites: main.detachedSearch && allApps.selectedIsAllApps
 			//viewItem.highlightFollowsCurrentItem: false
 		}
 	}

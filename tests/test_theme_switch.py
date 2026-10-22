@@ -150,6 +150,8 @@ def test_color_scheme_hash_tracks_active_scheme(seeded_color_schemes, offline):
 def _stub_apply_dependencies(monkeypatch, calls):
     import theme_switch
     monkeypatch.setattr(theme_switch, "_current_wallpapers", lambda: [])
+    monkeypatch.setattr(theme_switch, "_capture_wallpapers_with_retry",
+                        theme_switch._current_wallpapers)
     monkeypatch.setattr(theme_switch, "write_kde_theme_config",
                         lambda mode, **kw:
                         calls.append(("write", mode, kw)) or True)
@@ -157,7 +159,7 @@ def _stub_apply_dependencies(monkeypatch, calls):
                         lambda mode, **kw:
                         calls.append(("wallpaper", mode)) or True)
     monkeypatch.setattr(theme_switch, "_apply_local_extras",
-                        lambda mode, **kw: calls.append(("local_extras", mode)))
+                        lambda mode: calls.append(("local_extras", mode)))
     monkeypatch.setattr(theme_switch, "_apply_lookandfeel_live",
                         lambda laf: calls.append(("laf", laf)) or True)
     monkeypatch.setattr(theme_switch, "apply_cursortheme_live",
@@ -245,7 +247,7 @@ def _prep_effect_warn_case(monkeypatch, tmp_path, kwinrc_body):
     for fn in ("write_kde_theme_config", "_apply_wallpaper",
                "apply_cursortheme_live", "cycle_widget_style_live"):
         monkeypatch.setattr(theme_switch, fn, lambda *a, **k: True)
-    monkeypatch.setattr(theme_switch, "_apply_local_extras", lambda m, **kw: None)
+    monkeypatch.setattr(theme_switch, "_apply_local_extras", lambda m: None)
     monkeypatch.setattr(theme_switch, "_apply_lookandfeel_live", lambda laf: True)
     monkeypatch.setattr(theme_switch, "_qdbus", lambda *a: True)
     monkeypatch.setattr(theme_switch.time, "sleep", lambda _s: None)
@@ -341,6 +343,35 @@ def test_apply_no_warn_for_user_disabled_effect(monkeypatch, tmp_path, capsys):
     assert ts._parse_ini(kwinrc)["Plugins"]["shapecornersEnabled"] == "false"
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_glass_refresh_replaces_stale_instance_without_changing_settings(
+        monkeypatch, tmp_path, enabled):
+    ts, kwinrc = _prep_effect_warn_case(
+        monkeypatch, tmp_path,
+        f"[Plugins]\nliquidglassEnabled={str(enabled).lower()}\n"
+        "shapecornersEnabled=true\n[Effect-liquidglass]\n"
+        "PopupCornerRadius=6\nWindowCornerRadius=22\nDockCornerRadius=20\n")
+    before = kwinrc.read_bytes()
+    instances = {"liquidglass": "stale", "shapecorners": "unchanged"}
+    monkeypatch.setattr(ts, "_kwin_loaded_effects", lambda: set(instances))
+
+    def effect_request(_service, _path, method, effect):
+        if method.endswith(".unloadEffect"):
+            instances.pop(effect, None)
+        elif method.endswith(".loadEffect"):
+            instances.setdefault(effect, "fresh")
+        return True
+
+    monkeypatch.setattr(ts, "_qdbus", effect_request)
+    ts.refresh_acrylic_glass()
+
+    assert instances == {
+        "liquidglass": "fresh" if enabled else "stale",
+        "shapecorners": "unchanged",
+    }
+    assert kwinrc.read_bytes() == before
+
+
 def test_apply_no_warn_when_loaded_set_unreadable(monkeypatch, tmp_path, capsys):
     """No session bus / qdbus / a timeout means the loaded set is unknown. We
     degrade to SILENCE — never a false 'your effect broke' on headless CI or a
@@ -369,7 +400,7 @@ def test_apply_finishes_cycle_and_reconfigure_when_extras_raise(monkeypatch):
     monkeypatch.setattr(theme_switch, "apply_cursortheme_live",
                         lambda theme: calls.append(("cursor", theme)) or True)
 
-    def boom(_mode, **_kw):
+    def boom(_mode):
         calls.append(("extras-attempted",))
         raise OSError(17, "File exists", "/home/x/.config/gtk-4.0/assets")
 
@@ -385,10 +416,12 @@ def test_apply_finishes_cycle_and_reconfigure_when_extras_raise(monkeypatch):
     assert any(c[0] == "qdbus" and c[1][0] == "org.kde.KWin" for c in calls)
 
 
-def test_local_extras_switches_libadwaita_gtk4_override(monkeypatch, tmp_path):
+@pytest.mark.parametrize("adaptive", [False, True])
+def test_local_extras_switches_libadwaita_gtk4_override(monkeypatch, tmp_path, adaptive):
     """Modern Nautilus needs GTK's user stylesheet in addition to the GTK
     theme setting, so the project-managed link must track both modes."""
     import theme_switch
+    monkeypatch.setattr(theme_switch, "_gtk4_supports_media_queries", lambda: adaptive)
 
     home = tmp_path / "home"
     home.mkdir()
@@ -418,16 +451,41 @@ def test_local_extras_switches_libadwaita_gtk4_override(monkeypatch, tmp_path):
     theme_switch._apply_local_extras("dark")
 
     assert (dest_root / "gtk.css").is_symlink()
-    assert (dest_root / "gtk.css").readlink().name == "gtk-Dark.css"
+    assert (dest_root / "gtk.css").readlink().name == ("gtk-Adaptive.css" if adaptive else "gtk-AdaptiveLegacy.css")
     assert (dest_root / "gtk-Dark.css").read_text() == "/* dark */"
     assert (dest_root / "assets/button.png").read_bytes() == b"Dark"
 
     theme_switch._apply_local_extras("light")
 
     assert (dest_root / "gtk.css").is_symlink()
-    assert (dest_root / "gtk.css").readlink().name == "gtk-Light.css"
+    assert (dest_root / "gtk.css").readlink().name == ("gtk-Adaptive.css" if adaptive else "gtk-AdaptiveLegacy.css")
     assert (dest_root / "gtk-Light.css").read_text() == "/* light */"
     assert (dest_root / "assets/button.png").read_bytes() == b"Light"
+
+    if adaptive:
+        assert (dest_root / "gtk-Adaptive.css").read_text() == theme_switch.GTK4_ADAPTIVE_CSS
+    else:
+        assert (dest_root / "gtk-AdaptiveLegacy.css").read_text() == theme_switch.gtk4_legacy_adaptive_css("/* light */")
+
+
+def test_legacy_gtk4_palette_does_not_freeze_libadwaita_colors(tmp_path):
+    import theme_switch
+    source = (Path(__file__).parents[1] / "src/offline/gtk/MacTahoeLiquidKde-Light/gtk-4.0/gtk-Light.css").read_text()
+    generated = theme_switch.gtk4_legacy_adaptive_css(source)
+    assert "@define-color window_bg_color " not in generated
+    assert "@define-color view_bg_color " not in generated
+    assert "@define-color sidebar_bg_color @window_bg_color;" in generated
+    assert "@define-color accent_bg_color #0088FF;" in generated
+    assert "background-color: @view_bg_color;" in generated
+    root = tmp_path / "themes"
+    theme = root / "MacTahoeLiquidKde-Light/gtk-4.0"
+    theme.mkdir(parents=True)
+    (theme / "gtk-Light.css").write_text(source)
+    css = tmp_path / "gtk.css"
+    css.write_text(generated + "\n@import 'colors.css';")
+    assert theme_switch._gtk4_css_is_replaceable(css, root)
+    css.write_text(generated + "\nwindow { color: red; }")
+    assert not theme_switch._gtk4_css_is_replaceable(css, root)
 
 
 def test_local_extras_preserves_user_owned_gtk4_css(monkeypatch, tmp_path):
@@ -515,6 +573,7 @@ def test_local_extras_replaces_kde_generated_light_gtk4_sheet_in_dark_mode(
     """kde-gtk-config expands the light sheet and appends colors.css. That is
     generated state, not user CSS, and must not remain active in dark mode."""
     import theme_switch
+    monkeypatch.setattr(theme_switch, "_gtk4_supports_media_queries", lambda: False)
 
     home = tmp_path / "home"
     for variant, content in (("Light", "LIGHT"), ("Dark", "DARK")):
@@ -522,6 +581,7 @@ def test_local_extras_replaces_kde_generated_light_gtk4_sheet_in_dark_mode(
                 / "gtk-4.0")
         root.mkdir(parents=True)
         (root / f"gtk-{variant}.css").write_text(content)
+        (root / "gtk-Light.css").write_text("LIGHT")
     gtk4 = home / ".config/gtk-4.0"
     gtk4.mkdir(parents=True)
     (gtk4 / "gtk.css").write_text("LIGHT\n@import 'colors.css';")
@@ -534,7 +594,7 @@ def test_local_extras_replaces_kde_generated_light_gtk4_sheet_in_dark_mode(
     theme_switch._apply_local_extras("dark")
 
     assert (gtk4 / "gtk.css").is_symlink()
-    assert (gtk4 / "gtk.css").readlink().name == "gtk-Dark.css"
+    assert (gtk4 / "gtk.css").readlink().name == "gtk-AdaptiveLegacy.css"
 
 
 def test_cycle_restores_target_on_sigterm(monkeypatch):
@@ -822,6 +882,8 @@ _APPLY_SUBCALLS = (
 def _stub_apply_subcalls(monkeypatch, calls, ret=True):
     import theme_switch
     monkeypatch.setattr(theme_switch, "_current_wallpapers", lambda: [])
+    monkeypatch.setattr(theme_switch, "_capture_wallpapers_with_retry",
+                        theme_switch._current_wallpapers)
     for fn in _APPLY_SUBCALLS:
         monkeypatch.setattr(
             theme_switch, fn,
@@ -852,7 +914,44 @@ def test_apply_install_context_skips_live_lookandfeel(monkeypatch):
     write_kwargs.clear()
     assert theme_switch.apply("dark") is True
     assert "_apply_lookandfeel_live" in calls
-    assert write_kwargs == [{"force_color_reload": False}]
+    assert write_kwargs == [{"force_color_reload": True}]
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_manual_reapply_repairs_mixed_palette_without_changing_material(
+        seeded_color_schemes, monkeypatch, mode):
+    """Exercise KDE's real same-name no-op with an outgoing palette left over."""
+    import theme_switch
+    if not has_command("plasma-apply-colorscheme"):
+        pytest.skip("plasma-apply-colorscheme required")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+    monkeypatch.setattr(theme_switch, "_has_session_dbus", lambda: False)
+    write_config = theme_switch.write_kde_theme_config
+    _stub_apply_subcalls(monkeypatch, [])
+    monkeypatch.setattr(theme_switch, "write_kde_theme_config", write_config)
+    scheme = "MacTahoeLiquidKde" + mode.title()
+    opposite = "MacTahoeLiquidKde" + ("Dark" if mode == "light" else "Light")
+    assert theme_switch.apply_color_scheme(opposite)
+    assert theme_switch._kwrite("--file", "kdeglobals", "--group", "General",
+                               "--key", "ColorScheme", scheme)
+    config = seeded_color_schemes / ".config/kdeglobals"
+    previous = ini_get(config, "Colors:Window", "BackgroundNormal")
+    # The ordinary KDE command succeeds without repairing the stale palette.
+    assert theme_switch.apply_color_scheme(scheme)
+    assert ini_get(config, "Colors:Window", "BackgroundNormal") == previous
+    kwin = seeded_color_schemes / ".config/kwinrc"
+    material = {"MaterialPreset": "2", "DarkGradientOverlay": "true",
+                "GradientTopOpacity": "0.95", "PopupCornerRadius": "6"}
+    kwin.write_text("[Effect-liquidglass]\n" + "".join(
+        f"{key}={value}\n" for key, value in material.items()))
+    assert theme_switch.apply(mode)
+    expected = seeded_color_schemes / f".local/share/color-schemes/{scheme}.colors"
+    for group in ("Colors:Window", "Colors:Button", "Colors:View", "Colors:Tooltip"):
+        for key in ("BackgroundNormal", "ForegroundNormal"):
+            assert ini_get(config, group, key) == ini_get(expected, group, key)
+    assert all(ini_get(kwin, "Effect-liquidglass", key) == value
+               for key, value in material.items())
 
 
 def test_main_passes_install_context_to_apply(monkeypatch):
@@ -883,7 +982,8 @@ def _smart_wallpaper_env(monkeypatch, tmp_path):
     data = home / ".local/share"
     state = home / ".local/state"
     config = home / ".config"
-    for path in (data / "wallpapers/MacTahoe", state, config):
+    wallpaper = data / "wallpapers" / theme_switch.default_wallpaper()
+    for path in (wallpaper, state, config):
         path.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_DATA_HOME", str(data))
@@ -892,7 +992,8 @@ def _smart_wallpaper_env(monkeypatch, tmp_path):
     monkeypatch.delenv("FEAT_WALLPAPERS", raising=False)
     monkeypatch.delenv("MTTKDE_RESET_WALLPAPERS", raising=False)
     monkeypatch.delenv("MTTKDE_EXISTING_INSTALL", raising=False)
-    return theme_switch, data / "wallpapers/MacTahoe"
+    monkeypatch.setattr(theme_switch.time, "sleep", lambda _s: None)
+    return theme_switch, wallpaper
 
 
 def _wp(image, screen=0):
@@ -921,6 +1022,48 @@ def test_first_install_applies_theme_wallpaper(monkeypatch, tmp_path):
     assert calls == ["light"]
     assert state["user_screens"] == []
     assert state["last_applied"] == _wp(f"file://{theme}")
+
+
+def test_auto_install_records_wallpaper_before_persistent_timer_can_fire(monkeypatch, tmp_path):
+    import steps.theme_switch as step
+
+    ts, theme = _smart_wallpaper_env(monkeypatch, tmp_path)
+    current = {"value": _wp("file:///usr/share/wallpapers/Next")}
+    calls = []
+    monkeypatch.setenv("FEAT_WALLPAPERS", "true")
+    monkeypatch.setenv("MTTKDE_EXISTING_INSTALL", "false")
+    monkeypatch.setattr(ts, "_current_wallpapers", lambda: current["value"])
+
+    def apply_theme(mode):
+        current["value"] = _wp(theme.as_uri())
+        return True, theme
+
+    def service(*args):
+        calls.append(args)
+        if args[0] == "start":
+            # A persistent timer can fire as soon as it is started. This
+            # background process has none of the installer's environment.
+            with monkeypatch.context() as env:
+                env.delenv("MTTKDE_EXISTING_INSTALL")
+                assert ts._apply_wallpaper("light", context="user")
+        return True
+
+    monkeypatch.setattr(ts, "_apply_theme_wallpaper", apply_theme)
+    monkeypatch.setattr(step, "SVC_DIR", tmp_path / "units")
+    step.SVC_DIR.mkdir()
+    monkeypatch.setattr(step, "_teardown_units", lambda: True)
+    monkeypatch.setattr(step, "_user_service", service)
+    monkeypatch.setattr(step, "theme_mode", lambda: "auto")
+    monkeypatch.setattr(step, "is_systemd", lambda: True)
+
+    assert step._install_units()
+    assert not ts._wallpaper_state_file().exists()
+    assert ts._apply_wallpaper("light", context="install")
+    step.start_schedule()
+    assert current["value"] == _wp(theme.as_uri())
+    assert ts._load_wallpaper_state()["user_screens"] == []
+    assert ("start", step.UNITS[1]) in calls
+    assert not any(call[0] == "start" and step.UNITS[0] in call for call in calls)
 
 
 def test_theme_wallpaper_helper_failure_uses_config_fallback(
@@ -1264,6 +1407,69 @@ def test_apply_fails_when_config_writes_fail(monkeypatch):
                         lambda mode, **kwargs: True)
     monkeypatch.setattr(theme_switch, "_apply_local_extras", lambda mode: True)
     assert theme_switch.apply("dark") is True
+
+
+def test_boot_capture_empty_never_reasserts_theme_wallpaper(monkeypatch, tmp_path):
+    """Session-start race (#95): while plasmashell is still restoring its
+    containments both capture reads can answer EMPTY. An empty capture must
+    be treated as UNKNOWN, never as "nothing is user-owned" — otherwise the
+    unconditional theme re-assert erases the user wallpaper at every login."""
+    ts, theme = _smart_wallpaper_env(monkeypatch, tmp_path)
+    user = _wp("file:///pictures/keep-me.jpg")
+    (ts._xdg_config() / "plasma-org.kde.plasma.desktop-appletsrc").write_text(
+        "[Containments][1]\nplugin=org.kde.plasma.folder\nlastScreen=0\n\n"
+        "[Containments][1][Wallpaper][org.kde.image][General]\n"
+        f"Image={user[0]['image']}\n")
+    ts._save_wallpaper_state({
+        "version": ts._WALLPAPER_STATE_VERSION,
+        "initialized": True, "enabled": True,
+        "user_screens": [], "last_applied": _wp(f"file://{theme}"),
+    })
+    monkeypatch.setenv("FEAT_WALLPAPERS", "true")
+    monkeypatch.setattr(ts, "_current_wallpapers", lambda: [])
+    monkeypatch.setattr(ts.time, "sleep", lambda _s: None)
+    for fn in ("_apply_theme_wallpaper", "_apply_wallpaper_snapshot"):
+        monkeypatch.setattr(
+            ts, fn,
+            lambda *_a, **_k: (_ for _ in ()).throw(
+                AssertionError("empty boot capture must not touch wallpapers")))
+
+    assert ts._apply_wallpaper("dark", context="user") is True
+    # state untouched = the unknown-state early return, not a rewrite
+    assert ts._load_wallpaper_state()["last_applied"] == _wp(f"file://{theme}")
+
+
+def test_boot_capture_empty_on_fresh_box_still_applies(monkeypatch, tmp_path):
+    """No saved desktop config and no state = genuinely fresh box; keep
+    upstream's apply-on-empty so first installs still get the wallpaper."""
+    ts, theme = _smart_wallpaper_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("FEAT_WALLPAPERS", "true")
+    monkeypatch.setattr(ts, "_current_wallpapers", lambda: [])
+    monkeypatch.setattr(ts.time, "sleep", lambda _s: None)
+    applied = []
+    monkeypatch.setattr(ts, "_apply_theme_wallpaper",
+                        lambda mode: applied.append(mode) or (True, theme))
+
+    assert ts._apply_wallpaper("dark", context="install") is True
+    assert applied == ["dark"]
+    assert ts._load_wallpaper_state()["last_applied"] == _wp(f"file://{theme}")
+
+
+def test_capture_retries_before_trusting_empty(monkeypatch, tmp_path):
+    """The guard's retry window exists for the containment-restore delay;
+    it must return the first non-empty answer without burning all waits."""
+    ts, _ = _smart_wallpaper_env(monkeypatch, tmp_path)
+    seen = {"n": 0}
+
+    def flaky():
+        seen["n"] += 1
+        return [] if seen["n"] < 3 else _wp("file:///pictures/late.jpg")
+
+    monkeypatch.setattr(ts, "_current_wallpapers", flaky)
+    monkeypatch.setattr(ts.time, "sleep", lambda _s: None)
+    assert ts._capture_wallpapers_with_retry() == _wp(
+        "file:///pictures/late.jpg")
+    assert seen["n"] == 3
 
 
 # ── privilege drop + timeout on every child, honest returns ────────────
@@ -2002,198 +2208,147 @@ def test_switch_step_openrc_uninstall_strips_crontab(sandbox, tmp_path):
     assert "crontab -l" in log_file.read_text()
 
 
-# ── Nautilus picks up the new GTK stylesheet ─────────────────────────────
-#
-# GTK reads ~/.config/gtk-4.0/gtk.css only at startup and Nautilus stays
-# running as a D-Bus-activated service, so after a switch it kept painting
-# the outgoing mode (seen 2026-10-18: light Nautilus at night). An idle
-# Nautilus is quit (D-Bus restarts it on demand); open windows are never
-# closed, a kstart'ed waiter quits it once the last one is gone.
+@pytest.mark.parametrize("context,initialized,config_exists,reset", [
+    ("user", True, False, False),
+    ("install", True, False, False),
+    ("install", False, True, False),
+    ("user", True, True, True),
+    ("install", True, False, True),
+])
+def test_empty_wallpaper_capture_preserves_ownership_unless_reset(
+        monkeypatch, tmp_path, context, initialized, config_exists, reset):
+    ts, theme = _smart_wallpaper_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("FEAT_WALLPAPERS", "true")
+    monkeypatch.setenv("MTTKDE_EXISTING_INSTALL", "true")
+    monkeypatch.setenv("MTTKDE_RESET_WALLPAPERS", str(reset).lower())
+    monkeypatch.setattr(ts, "_current_wallpapers", lambda: [])
+    if config_exists:
+        (ts._xdg_config() / "plasma-org.kde.plasma.desktop-appletsrc").touch()
+    ts._save_wallpaper_state({
+        "version": ts._WALLPAPER_STATE_VERSION,
+        "initialized": initialized, "enabled": True,
+        "user_screens": [0], "last_applied": _wp("file:///pictures/custom.jpg"),
+    })
+    before = ts._load_wallpaper_state()
+    applied = []
+    saved = []
+    monkeypatch.setattr(ts, "_save_wallpaper_state", lambda state: saved.append(state))
+    monkeypatch.setattr(ts, "_apply_theme_wallpaper",
+                        lambda mode: applied.append(mode) or (True, theme))
+    monkeypatch.setattr(ts, "_apply_wallpaper_snapshot",
+                        lambda *_: pytest.fail("unexpected snapshot write"))
+    assert ts._apply_wallpaper("dark", context=context)
+    if reset:
+        assert applied == ["dark"]
+        assert saved[0]["user_screens"] == []
+    else:
+        assert applied == []
+        assert saved == []
+        assert ts._load_wallpaper_state() == before
 
 
-def _gtk4_switch_home(monkeypatch, tmp_path):
-    import theme_switch
-
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    for variant in ("Dark", "Light"):
-        src = home / ".themes" / f"MacTahoeLiquidKde-{variant}" / "gtk-4.0"
-        src.mkdir(parents=True)
-        (src / "gtk-Dark.css").write_text("/* dark */")
-        (src / "gtk-Light.css").write_text("/* light */")
-    monkeypatch.setattr(theme_switch, "_have",
-                        lambda cmd: cmd not in ("kvantummanager", "gsettings"))
-    monkeypatch.setattr(theme_switch, "_qdbus", lambda *args: True)
-    monkeypatch.setattr(theme_switch, "flush_icon_caches", lambda: None)
-    return home
+def test_wallpaper_capture_retry_exhaustion(monkeypatch):
+    import theme_switch as ts
+    calls = []
+    waits = []
+    monkeypatch.setattr(ts, "_current_wallpapers", lambda: calls.append(1) or [])
+    monkeypatch.setattr(ts.time, "sleep", waits.append)
+    assert ts._capture_wallpapers_with_retry() == []
+    assert len(calls) == 4
+    assert waits == [5, 5, 5]
 
 
-def _fake_nautilus(monkeypatch, *, running=True, windows=(0,), idle=True):
-    """Record every command; pgrep/busctl answer from running/windows
-    (one busctl reply per call, the last one repeating)."""
-    import json as _json
+@pytest.mark.parametrize("reset_path", ["lookandfeel", "helper", "config"])
+@pytest.mark.parametrize("user_choice", [None, "file:///pictures/photo.jpg",
+                                         "file:///usr/share/wallpapers/Flow"])
+def test_reinstall_after_uninstall_reclaims_only_unchanged_reset_backgrounds(
+        monkeypatch, tmp_path, reset_path, user_choice):
+    import steps.apply as apply_step
 
-    import theme_switch
+    ts, theme = _smart_wallpaper_env(monkeypatch, tmp_path)
+    breeze = Path("/usr/share/wallpapers/Next")
+    reset = _wp(breeze.as_uri(), 0) + _wp(breeze.as_uri(), 1)
+    # Residual installed assets still make this an existing installation.
+    # A missing ownership file used to misclassify both Breeze screens.
+    monkeypatch.setenv("MTTKDE_EXISTING_INSTALL", "true")
+    monkeypatch.setattr(apply_step, "_lookandfeel_default_wallpaper", lambda _: breeze)
+    monkeypatch.setattr(apply_step, "_wallpaper_reset_candidates", lambda _: (breeze,))
+    monkeypatch.setattr(apply_step, "_current_wallpapers", lambda: reset)
+    monkeypatch.setattr(apply_step, "_wallpapers_from_config", lambda: reset)
+    monkeypatch.setattr(apply_step, "have", lambda cmd: cmd == "plasma-apply-wallpaperimage")
+    monkeypatch.setattr(apply_step, "_run_live", lambda _: True)
+    monkeypatch.setattr(apply_step, "_write_wallpapers_to_config", lambda snapshot: snapshot == reset)
+    apply_step._reset_wallpaper(live_ready=reset_path != "config",
+                               native_reset=reset_path == "lookandfeel")
+    recorded = ts._load_wallpaper_state()
+    assert recorded["initialized"] is True
+    assert recorded["user_screens"] == []
+    assert recorded["last_applied"] == reset
 
-    calls: list[list[str]] = []
-    replies = list(windows)
-    # conftest's _no_live_nautilus hides the real one; this fake replaces it.
-    monkeypatch.setattr(theme_switch, "_nautilus_running", lambda: running)
-    monkeypatch.setattr(theme_switch, "_nautilus_idle", lambda: idle)
-
-    def run_user(cmd, *, timeout, env=None, capture=False):
-        calls.append(cmd)
-        if cmd[0] == "pgrep":
-            return subprocess.CompletedProcess(cmd, 0 if running else 1, "", "")
-        if cmd[0] == "busctl":
-            n = replies.pop(0) if len(replies) > 1 else replies[0]
-            if n is None:
-                return subprocess.CompletedProcess(cmd, 1, "", "no such name")
-            data = {f"/org/gnome/Nautilus/window/{i}": ["file:///tmp"] for i in range(n)}
-            return subprocess.CompletedProcess(
-                cmd, 0, _json.dumps({"type": "a{sas}", "data": data}), "")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(theme_switch, "_run_user", run_user)
-    return calls
-
-
-def _quits(calls):
-    return [c for c in calls if c[0] == "gdbus" and "Activate" in c[-4]]
-
-
-def _waiters(calls):
-    return [c for c in calls if c[0] == "kstart"]
-
-
-def test_switch_quits_idle_nautilus(monkeypatch, tmp_path):
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    calls = _fake_nautilus(monkeypatch, windows=(0,))
-
-    theme_switch._apply_local_extras("dark")
-
-    assert len(_quits(calls)) == 1
-    assert _waiters(calls) == []
+    current = [dict(item) for item in reset]
+    if user_choice:
+        current[1]["image"] = user_choice
+    applied = []
+    monkeypatch.setattr(ts, "_apply_theme_wallpaper",
+                        lambda mode: applied.append(ts._theme_wallpaper_snapshot(current, theme)) or (True, theme))
+    monkeypatch.setattr(ts, "_apply_wallpaper_snapshot",
+                        lambda snapshot: applied.append(snapshot) or True)
+    assert ts._apply_wallpaper("dark", context="install", current_snapshot=current)
+    expected = _wp(theme.as_uri(), 0) + _wp(user_choice or theme.as_uri(), 1)
+    assert applied == [expected]
+    assert ts._load_wallpaper_state()["last_applied"] == expected
+    assert ts._load_wallpaper_state()["user_screens"] == ([1] if user_choice else [])
 
 
-def test_switch_never_closes_open_nautilus_windows(monkeypatch, tmp_path):
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    for windows in ((2,), (None,)):  # open, or unreadable
-        calls = _fake_nautilus(monkeypatch, windows=windows)
-        (tmp_path / "home/.config/gtk-4.0/gtk.css").unlink(missing_ok=True)
-
-        theme_switch._apply_local_extras("dark")
-
-        assert _quits(calls) == []
-        assert len(_waiters(calls)) == 1
-        assert _waiters(calls)[0][-1] == "refresh-nautilus"
+def test_breeze_without_uninstall_evidence_still_belongs_to_user(monkeypatch, tmp_path):
+    ts, _ = _smart_wallpaper_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("MTTKDE_EXISTING_INSTALL", "true")
+    monkeypatch.setattr(ts, "_apply_theme_wallpaper",
+                        lambda _: pytest.fail("Breeze name alone does not prove ownership"))
+    current = _wp("file:///usr/share/wallpapers/Next")
+    assert ts._apply_wallpaper("light", context="install", current_snapshot=current)
+    assert ts._load_wallpaper_state()["user_screens"] == [0]
 
 
-def test_same_mode_or_install_leaves_nautilus_alone(monkeypatch, tmp_path):
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    _fake_nautilus(monkeypatch)
-    theme_switch._apply_local_extras("dark")
+def test_uninstall_reports_failure_to_record_reset_background(monkeypatch, tmp_path):
+    import steps.apply as apply_step
 
-    calls = _fake_nautilus(monkeypatch)
-    theme_switch._apply_local_extras("dark")  # link already points there
-    assert _quits(calls) == [] and _waiters(calls) == []
-
-    calls = _fake_nautilus(monkeypatch)
-    theme_switch._apply_local_extras("light", context="install")
-    assert _quits(calls) == [] and _waiters(calls) == []
-    assert os.readlink(tmp_path / "home/.config/gtk-4.0/gtk.css") == "gtk-Light.css"
+    ts, _ = _smart_wallpaper_env(monkeypatch, tmp_path)
+    warnings = []
+    monkeypatch.setattr(apply_step, "_save_wallpaper_state", lambda _: False)
+    monkeypatch.setattr(apply_step, "warn", warnings.append)
+    apply_step._record_wallpaper_reset(_wp("file:///usr/share/wallpapers/Next"))
+    assert warnings == ["Wallpaper reset ownership could not be recorded"]
+    assert not ts._wallpaper_state_file().exists()
 
 
-def test_switch_ignores_nautilus_that_is_not_running(monkeypatch, tmp_path):
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    calls = _fake_nautilus(monkeypatch, running=False)
+def test_uninstall_does_not_overwrite_state_retained_by_failed_switcher_cleanup(monkeypatch, tmp_path):
+    import steps.apply as apply_step
 
-    theme_switch._apply_local_extras("dark")
-
-    assert _quits(calls) == [] and _waiters(calls) == []
-    assert not [c for c in calls if c[0] == "busctl"]
-
-
-def test_window_count_never_launches_nautilus(monkeypatch):
-    import theme_switch
-    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
-    calls = _fake_nautilus(monkeypatch, windows=(3,))
-
-    assert theme_switch._nautilus_window_count() == 3
-    assert "--auto-start=no" in calls[-1]
+    ts, _ = _smart_wallpaper_env(monkeypatch, tmp_path)
+    state = ts._empty_wallpaper_state()
+    state.update(initialized=True, user_screens=[0], last_applied=_wp("file:///pictures/custom.jpg"))
+    assert ts._save_wallpaper_state(state)
+    before = ts._wallpaper_state_file().read_bytes()
+    warnings = []
+    monkeypatch.setattr(apply_step, "warn", warnings.append)
+    apply_step._record_wallpaper_reset(_wp("file:///usr/share/wallpapers/Next"))
+    assert ts._wallpaper_state_file().read_bytes() == before
+    assert warnings == ["Wallpaper reset ownership retained: switcher state was not cleared"]
 
 
-def test_waiter_quits_only_after_last_window_closes(monkeypatch, tmp_path):
-    import theme_switch
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
-    calls = _fake_nautilus(monkeypatch, windows=(2, 1, 0))
-    polls = []
-
-    def counting_sleep(seconds):
-        polls.append(len(_quits(calls)))
-
-    monkeypatch.setattr(theme_switch.time, "sleep", counting_sleep)
-
-    assert theme_switch.wait_and_refresh_nautilus(poll=0, limit=60) == 0
-    assert polls == [0, 0]  # still waiting while windows were open
-    assert len(_quits(calls)) == 1
-
-
-def test_only_one_waiter_runs_at_a_time(monkeypatch, tmp_path):
-    import fcntl
-
-    import theme_switch
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr(theme_switch, "_have", lambda cmd: True)
-    calls = _fake_nautilus(monkeypatch, windows=(0,))
-    with open(tmp_path / "mac-tahoe-nautilus-refresh.lock", "w") as held:
-        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert theme_switch.wait_and_refresh_nautilus(poll=0, limit=60) == 0
-    assert calls == []  # the second waiter left it to the first
-
-
-def test_waiter_polls_fast_enough_to_catch_a_reopened_window():
-    """Closing the last window and opening a new one takes a few seconds; a
-    20 s poll missed that gap and the new window kept the old theme."""
-    import theme_switch
-    assert theme_switch._NAUTILUS_REFRESH_POLL_SECONDS <= 1
-
-
-def test_exit_uses_kill_because_quit_only_closes_windows(monkeypatch, tmp_path):
-    """Nautilus 51's "quit" action only closes windows; the background
-    service stays, so the switch never took effect. "kill" exits it."""
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    calls = _fake_nautilus(monkeypatch, windows=(0,))
-
-    theme_switch._apply_local_extras("dark")
-
-    assert [c[-3] for c in _quits(calls)] == ["kill"]
-
-
-def test_busy_nautilus_without_windows_is_not_killed(monkeypatch, tmp_path):
-    """A transfer can run with every window closed; kill would cut it."""
-    import theme_switch
-    _gtk4_switch_home(monkeypatch, tmp_path)
-    calls = _fake_nautilus(monkeypatch, windows=(0,), idle=False)
-
-    theme_switch._apply_local_extras("dark")
-
-    assert _quits(calls) == []
-    assert len(_waiters(calls)) == 1
-
-
-def test_idle_check_reads_nautilus_io(monkeypatch):
-    import theme_switch
-    samples = iter([1_000_000, 1_000_000 + 10_000, 5_000_000, 5_000_000 + 10_000_000])
-    monkeypatch.setattr(theme_switch, "_nautilus_io_bytes", lambda: next(samples))
-    monkeypatch.setattr(theme_switch.time, "sleep", lambda s: None)
-    assert theme_switch._nautilus_idle() is True      # 10 kB in the window
-    assert theme_switch._nautilus_idle() is False     # 10 MB: a copy
-
+def test_scheduled_job_prefers_plasma_bus_over_runtime_socket(tmp_path, monkeypatch):
+    import theme_switch as target
+    import socket
+    monkeypatch.setattr(os, 'environ', {'HOME': str(tmp_path), 'XDG_RUNTIME_DIR': str(tmp_path)})
+    proc = tmp_path / 'proc'
+    process = proc / '123'
+    process.mkdir(parents=True)
+    (process / 'comm').write_text('plasmashell\n')
+    (process / 'environ').write_bytes(b'DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/plasma-session\0WAYLAND_DISPLAY=wayland-1\0')
+    monkeypatch.setattr(target, '_PROC_ROOT', proc)
+    with socket.socket(socket.AF_UNIX) as bus:
+        bus.bind(str(tmp_path / 'bus'))
+        target._sync_session_env()
+    assert os.environ['DBUS_SESSION_BUS_ADDRESS'] == 'unix:path=/tmp/plasma-session'
+    assert os.environ['WAYLAND_DISPLAY'] == 'wayland-1'

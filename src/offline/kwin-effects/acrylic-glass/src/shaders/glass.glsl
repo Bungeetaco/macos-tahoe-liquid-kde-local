@@ -27,7 +27,13 @@ uniform float magnifyGlassStrength;
 uniform float refractionWidth;
 uniform float highlightWidth;
 uniform float highlightStrength;
-uniform int blurType;
+uniform float materialOpacity;
+uniform float centerOpacity;
+uniform bool dockSurface;
+uniform vec2 backgroundSize;
+uniform vec4 gradientTop;
+uniform vec4 gradientBottom;
+uniform bool darkGradientOverlay;
 
 varying vec2 uv;
 varying vec2 vertex;
@@ -35,33 +41,33 @@ varying vec2 vertex;
 void main(void)
 {
     vec2 halfSize = blurSize * 0.5;
-    vec2 pos = uv * blurSize - halfSize;
+    vec2 pos = vertex - box.xy;
 
-    // Inset by 1 px so highlight/refraction never bleed outside the window.
-    vec2 insetHalf = max(halfSize - vec2(1.0), vec2(0.5));
-    float d = lgRoundedRectDistance(pos, insetHalf, cornerRadius);
-    if (d > 0.0) {
+    float d = lgRoundedRectDistance(pos, halfSize, cornerRadius);
+    float mask = lgRoundedRectCoverage(d);
+    if (mask <= 0.0) {
         discard;
     }
 
-    vec2 outNorm = lgRoundedRectNormal(pos, insetHalf, cornerRadius);
-    float inside = -d;
+    vec2 outNorm = lgRoundedRectNormal(pos, halfSize, cornerRadius);
+    float inside = max(-d, 0.0);
 
-    float refrBand = max(refractionWidth, 1.0);
+    float refrBand = max(refractionWidth * (dockSurface ? 1.25 : 1.0), 1.0);
     float edgeT = smoothstep(-refrBand, 0.0, d);
-    // Cubic rim concentration — refraction / RGB drift / lens distortion fall
-    // off sharply away from the edge, leaving the centre of the glass clean.
-    // The day9 reference shader uses pow(...,20) for the same intent on its
-    // SDF demo; cubic is the conservative analogue for a window-sized effect.
-    float edgeQ = edgeT * edgeT * edgeT;
+    // Keep the Dock's refraction near the rim.
+    // Both profiles leave the centre undistorted.
+    float edgeQ = edgeT * edgeT * (dockSurface ? 1.0 : edgeT);
 
-    vec2 lensUV = (magnifyGlassStrength > 0.0)
-        ? lgLensUV(uv, magnifyGlassStrength, edgeQ)
-        : uv;
+    vec2 lensUV = uv;
+    if (magnifyGlassStrength > 0.0) {
+        lensUV = dockSurface
+            ? lgDockLensUV(uv, outNorm, pos, blurSize, backgroundSize, magnifyGlassStrength, edgeQ)
+            : lgLensUV(uv, magnifyGlassStrength, edgeQ);
+    }
     vec2 texel = halfpixel * 2.0;
     vec3 col;
     if (offset > 0.0) {
-        col = lgBlurDispatch(blurType, texUnit, texel, lensUV, vec2(offset * 3.0));
+        col = lgGaussianBlur(texUnit, texel, lensUV);
     } else {
         // Pixel-exact passthrough: snap to texel center so GL_LINEAR returns
         // the underlying texel exactly instead of a sub-pixel bilinear blend.
@@ -72,15 +78,21 @@ void main(void)
         col = lgApplyRgbDrift(texUnit, col, lensUV, outNorm, blurSize, rgbDriftStrength, edgeQ);
     }
     if (highlightStrength > 0.0) {
-        col = lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength);
+        col = lgApplyHighlight(col, inside, outNorm, highlightWidth, highlightStrength, dockSurface);
     }
 
-    float mask = 1.0 - smoothstep(-3.0, 0.0, d);
-    // The draw is premultiplied — glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
-    // — so the colour has to carry the mask. Emitting straight colour let the
-    // antialiased edge band add at full strength over a destination only
-    // partly attenuated by it, drawing a bright hairline around every glassed
-    // surface (most visible as a halo along the top menu bar's edges).
-    vec4 glass = vec4(col, mask) * colorMatrix * opacity;
-    LG_OUT = vec4(glass.rgb * mask, glass.a);
+    vec4 surface = vec4(col, 1.0) * colorMatrix;
+    if (darkGradientOverlay) {
+        // Frame-local geometry keeps top/bottom upright on all backends.
+        // Tint changes color only: the bottom retains the same blurred glass.
+        float heightFraction = clamp((pos.y + halfSize.y) / max(blurSize.y, 1.0), 0.0, 1.0);
+        float t = smoothstep(0.0, 0.55, heightFraction);
+        float tintAlpha = mix(gradientTop.a, gradientBottom.a, t);
+        vec3 tint = mix(gradientTop.rgb * gradientTop.a, gradientBottom.rgb * gradientBottom.a, t);
+        surface.rgb = surface.rgb * (1.0 - tintAlpha) + tint;
+    }
+    // Only the Dock reveals sharp backdrop through its centre. Applet popups
+    // need full blur coverage behind their thin client fills.
+    float coverage = materialOpacity * (dockSurface ? mix(centerOpacity, 1.0, edgeQ) : 1.0);
+    LG_OUT = surface * (mask * opacity * coverage);
 }

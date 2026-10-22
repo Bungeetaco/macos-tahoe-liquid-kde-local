@@ -466,7 +466,7 @@ dialog-host > dialog.osd:not(progressbar):not(button):not(menubutton):not(splitb
 popover.touch-selection > contents, popover.magnifier > arrow,
 popover.magnifier > contents, .osd {
   color: #d3d7df;
-  background-color: rgba(42, 42, 42, 0.96);
+  background-color: rgba(42, 42, 42, 0.98);
   border-radius: 12px;
 }
 
@@ -1334,7 +1334,7 @@ button.suggested-action {
   background-color: #2E7CF7;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #2E7CF7);
+  border-color: color-mix(in srgb, black 6%, #2E7CF7);
 }
 
 button.suggested-action.flat {
@@ -1351,7 +1351,7 @@ button.suggested-action:hover {
   background-color: #478bf8;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #478bf8);
+  border-color: color-mix(in srgb, black 6%, #478bf8);
 }
 
 button.suggested-action:active, button.suggested-action:checked {
@@ -1360,7 +1360,7 @@ button.suggested-action:active, button.suggested-action:checked {
   background-color: #156df6;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #156df6);
+  border-color: color-mix(in srgb, black 6%, #156df6);
   box-shadow: none;
 }
 
@@ -1384,7 +1384,7 @@ button.destructive-action {
   background-color: #ED5F5D;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #ED5F5D);
+  border-color: color-mix(in srgb, black 6%, #ED5F5D);
 }
 
 button.destructive-action.flat {
@@ -1401,7 +1401,7 @@ button.destructive-action:hover {
   background-color: #f07674;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #f07674);
+  border-color: color-mix(in srgb, black 6%, #f07674);
 }
 
 button.destructive-action:active, button.destructive-action:checked {
@@ -1410,7 +1410,7 @@ button.destructive-action:active, button.destructive-action:checked {
   background-color: #ea4846;
   background-image: none;
   box-shadow: none;
-  border-color: color-mix(in srgb, black 6% #ea4846);
+  border-color: color-mix(in srgb, black 6%, #ea4846);
   box-shadow: none;
 }
 
@@ -3215,7 +3215,7 @@ popover > arrow,
 popover > contents {
   color: @window_fg_color;
   background-clip: padding-box;
-  background-color: color-mix(in srgb, @popover_bg_color 96%, transparent);
+  background-color: color-mix(in srgb, @popover_bg_color 98%, transparent);
   box-shadow: 0 3px 6px 0 rgba(0, 0, 0, 0.15), 0 0 0 1px alpha(black,0.03);
   border: 1px solid alpha(black,0.2);
 }
@@ -3339,7 +3339,7 @@ popover.menu box.circular-buttons button.circular.image-button.model:active:focu
 }
 
 popover.menu > arrow, popover.menu.background > contents {
-  background-color: color-mix(in srgb, @popover_bg_color 96%, transparent);
+  background-color: color-mix(in srgb, @popover_bg_color 98%, transparent);
   color: @window_fg_color;
 }
 
@@ -6501,8 +6501,8 @@ row.expander.property #NautilusFileChooser .nautilus-grid-view child.activatable
 
 .nautilus-window .sidebar-pane placessidebar .navigation-sidebar:not(.view) > row:selected,
 #NautilusFileChooser .sidebar-pane placessidebar .navigation-sidebar:not(.view) > row:selected {
-  background-color: color-mix(in srgb, @window_fg_color 8%, transparent);
-  color: @accent_bg_color;
+  background-color: @accent_bg_color;
+  color: #ffffff;
 }
 
 .nautilus-window .sidebar-pane > separator.horizontal,

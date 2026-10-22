@@ -64,7 +64,7 @@ window.background.csd > headerbar.titlebar > leaflet > headerbar:first-child, wi
 window.background.csd > headerbar.titlebar > hdyleaflet > headerbar:last-child,
 window.background.csd > headerbar.titlebar > leaflet > headerbar:last-child, window.background.csd > box.titlebar.horizontal > headerbar:last-child, .titlebar > headerbar.titlebar.tweak-titlebar-right {
   background-image: none;
-  background-color: #242424;
+  background-color: #2a2a2a;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.1);
 }
 
@@ -465,16 +465,16 @@ modelbutton.flat {
 
 .background {
   color: #dedede;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .background:backdrop {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .background.csd {
   border-radius: 0 0 24px 24px;
-  background-color: rgba(36, 36, 36, 0.60);
+  background-color: rgba(42, 42, 42, 0.60);
 }
 
 .background.csd.maximized, .background.csd.tiled, .background.csd.fullscreen {
@@ -482,7 +482,7 @@ modelbutton.flat {
 }
 
 .background.csd:backdrop {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .background.solid-csd {
@@ -569,7 +569,7 @@ modelbutton.flat {
 
 .csd filechooser stack.view scrolledwindow treeview.view, iconview, .view {
   color: #dadada;
-  background-color: #242424;
+  background-color: #2a2a2a;
   transition: all 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
@@ -584,11 +584,11 @@ modelbutton.flat {
 }
 
 textview {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 textview text {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 textview border {
@@ -641,7 +641,7 @@ label:disabled selection {
 }
 
 assistant .sidebar {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -661,7 +661,7 @@ assistant .sidebar label.highlight {
 .osd .scale-popup, popover.background.osd, popover.background.magnifier, .csd popover.background.osd, .csd popover.background.magnifier, .osd {
   color: #d3d7df;
   border: none;
-  background-color: rgba(42, 42, 42, 0.96);
+  background-color: rgba(42, 42, 42, 0.98);
   background-clip: padding-box;
   box-shadow: none;
 }
@@ -1964,7 +1964,7 @@ headerbar {
 headerbar:backdrop {
   transition: 150ms ease-out;
   color: rgba(253, 253, 253, 0.7);
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom: 1px solid mix(black,#333333,0.55);
 }
 
@@ -2423,7 +2423,7 @@ treeview.view:disabled:selected {
 }
 
 treeview.view entry, treeview.view:selected entry {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 treeview.view entry:focus, treeview.view:selected entry:focus {
@@ -2507,7 +2507,7 @@ treeview.view > header > button {
   padding: 0 6px;
   font-weight: bold;
   color: mix(#dedede,#242424,0.2);
-  background-color: #242424;
+  background-color: #2a2a2a;
   background-image: none;
   box-shadow: none;
   border-style: none solid none none;
@@ -2561,7 +2561,7 @@ menubar,
 menubar:backdrop,
 .menubar:backdrop {
   color: rgba(253, 253, 253, 0.8);
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 menubar > menuitem,
@@ -2726,7 +2726,7 @@ popover.background {
   padding: 0;
   border-radius: 12px;
   background-clip: border-box;
-  background-color: rgba(51, 51, 51, 0.96);
+  background-color: rgba(51, 51, 51, 0.98);
   box-shadow: 0 3px 6px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
 
@@ -2745,7 +2745,7 @@ popover.background label.separator {
 }
 
 popover.background entry {
-  background-color: mix(#dedede,rgba(51, 51, 51, 0.96),0.95);
+  background-color: mix(#dedede,rgba(51, 51, 51, 0.98),0.95);
 }
 
 popover.background > list,
@@ -3960,7 +3960,7 @@ levelbar block.full {
 }
 
 levelbar block.empty {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: #242424;
 }
 
@@ -4097,7 +4097,7 @@ separator {
 }
 
 list {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -4403,7 +4403,7 @@ messagedialog.csd.background, messagedialog.csd .titlebar {
 }
 
 .csd filechooser stack.view {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .csd filechooser stack.view scrolledwindow {
@@ -4840,7 +4840,7 @@ colorchooser .popover.osd {
 }
 
 .content-view {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .content-view:hover {
@@ -4861,7 +4861,7 @@ colorchooser .popover.osd {
   min-height: 20px;
   padding: 3px 6px;
   color: #dedede;
-  background-color: #242424;
+  background-color: #2a2a2a;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   box-shadow: inset 0px -2px 0px rgba(0, 0, 0, 0.25);
@@ -5459,7 +5459,7 @@ window#ValaPanel.background button.flat.-panel-icon-button:active {
 }
 
 .nautilus-window notebook > stack {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .nautilus-window notebook > stack:not(:only-child) searchbar > revealer > box {
@@ -5534,7 +5534,7 @@ window#ValaPanel.background button.flat.-panel-icon-button:active {
   border: none;
   min-width: 1px;
   min-height: 1px;
-  background-color: #242424;
+  background-color: #2a2a2a;
   background-image: image(#242424);
   background-size: 24px 24px;
   background-position: bottom left;
@@ -5630,7 +5630,7 @@ preferencesgroup list list {
 }
 
 .nautilus-list-view {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-radius: 0 0 24px 24px;
 }
 
@@ -5875,7 +5875,7 @@ editortweak .linked > entry.search:focus + .gb-linked-scroller {
 }
 
 layouttab {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 layout {
@@ -5918,7 +5918,7 @@ docktabstrip docktab:checked label, docktabstrip docktab:hover label {
 
 docktabstrip docktab:checked {
   border-color: rgba(255, 255, 255, 0.12);
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 dockbin {
@@ -6236,7 +6236,7 @@ widget#PERFORMANCE searchbar button {
 }
 
 widget#PERFORMANCE .sidebar {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-left-radius: 24px;
 }
 
@@ -6382,7 +6382,7 @@ window.background.csd > box.horizontal > stack.background > box.vertical > scrol
 
 row#AutostartTitle.tweak {
   padding: 3px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .tweak-group-startup row.tweak-startup:not(:hover):not(:selected) {
@@ -6392,7 +6392,7 @@ row#AutostartTitle.tweak {
 window.background.csd > hdyleaflet > box.vertical > stack.main-container,
 window.background.csd > leaflet > box.vertical > stack.main-container,
 window.background.csd > leaflet > box.vertical:last-child > scrolledwindow {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 24px;
 }
 
@@ -6437,7 +6437,7 @@ window.background.csd > stack {
 window.background.csd > leaflet > stack.background,
 window.background.csd > hdyleaflet > stack.background,
 window.background.csd > box.horizontal > stack.background {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 24px;
 }
 
@@ -6453,7 +6453,7 @@ window.background.csd > box.horizontal > stack.background > widget > box.horizon
 window.background.csd > leaflet > stack.background > widget > box.vertical > box.vertical > scrolledwindow > viewport.frame,
 window.background.csd > hdyleaflet > stack.background > widget > box.vertical > box.vertical > scrolledwindow > viewport.frame,
 window.background.csd > box.horizontal > stack.background > widget > box.vertical > box.vertical > scrolledwindow > viewport.frame {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 25px;
 }
 
@@ -6565,7 +6565,7 @@ window.background.csd.fullscreen > box.horizontal > box.vertical > scrolledwindo
 }
 
 window#gnome-system-monitor.background.csd > box.vertical > stack {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-radius: 0 0 24px 24px;
 }
 
@@ -6608,7 +6608,7 @@ window.background.csd > deck > box > leaflet > headerbar:last-child.selection-mo
 }
 
 window.background.csd > deck > box > overlay > leaflet > overlay > widget > stack {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background.csd > headerbar.titlebar.selection-mode > hdyleaflet > headerbar,
@@ -7142,7 +7142,7 @@ window.background.csd > leaflet.unfolded > scrolledwindow > viewport.frame > lis
 }
 
 window.background.csd > leaflet.unfolded > box.vertical > stack {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 24px;
 }
 
@@ -7202,7 +7202,7 @@ window.background.csd.maximized evview.view.content-view, window.background.csd.
 
 window.background.csd > grid.horizontal > paned.horizontal > scrolledwindow {
   border-radius: 0 0 24px 24px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background.csd > grid.horizontal > paned.horizontal > scrolledwindow treeview.view:not(:hover):not(:selected) {
@@ -7210,7 +7210,7 @@ window.background.csd > grid.horizontal > paned.horizontal > scrolledwindow tree
 }
 
 window.background.csd > grid.horizontal > paned.horizontal > scrolledwindow > treeview.view:not(:hover):not(:selected) {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background.csd > grid.horizontal > paned.horizontal > box.vertical > scrolledwindow {
@@ -7339,7 +7339,7 @@ window#GearyMainWindow.background.csd paned.geary-sidebar-pane-separator frame.g
 
 .geary-main-window.background.csd paned.geary-sidebar-pane-separator frame.geary-conversation-frame scrolledwindow,
 window#GearyMainWindow.background.csd paned.geary-sidebar-pane-separator frame.geary-conversation-frame scrolledwindow {
-  background-color: #242424;
+  background-color: #2a2a2a;
   margin: 6px 6px 6px 0;
   padding: 6px 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -7369,13 +7369,13 @@ window#GearyMainWindow.background.csd paned.geary-sidebar-pane-separator frame.g
 
 .geary-main-window.background.csd stack#conversation_viewer,
 window#GearyMainWindow.background.csd stack#conversation_viewer {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 25px;
 }
 
 .geary-main-window.background.csd stack#conversation_viewer scrolledwindow.geary-conversation-scroller viewport.frame,
 window#GearyMainWindow.background.csd stack#conversation_viewer scrolledwindow.geary-conversation-scroller viewport.frame {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-bottom-right-radius: 24px;
 }
 
@@ -7386,7 +7386,7 @@ window#GearyMainWindow.background.csd stack#conversation_viewer scrolledwindow.g
 
 .geary-main-window.background.csd stack#conversation_viewer searchbar > revealer > box,
 window#GearyMainWindow.background.csd stack#conversation_viewer searchbar > revealer > box {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: mix(black,transparent,0.25);
 }
 
@@ -7496,7 +7496,7 @@ window#GearyMainWindow.background.csd.fullscreen paned.geary-sidebar-pane-separa
 }
 
 .geary-main-window frame.geary-conversation-frame {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .geary-main-window frame.geary-conversation-frame > border {
@@ -7505,7 +7505,7 @@ window#GearyMainWindow.background.csd.fullscreen paned.geary-sidebar-pane-separa
 
 .geary-main-window frame.geary-conversation-frame scrolledwindow {
   padding: 0 3px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .geary-main-window frame.geary-conversation-frame scrolledwindow treeview.view {
@@ -7534,13 +7534,13 @@ window#GearyMainWindow.background.csd.fullscreen paned.geary-sidebar-pane-separa
 }
 
 .geary-main-window leaflet > leaflet > box.vertical searchbar > revealer > box {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: mix(black,transparent,0.25);
 }
 
 .geary-main-window leaflet > leaflet > box.vertical > revealer > components-conversation-actions {
   margin-top: -1px;
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: transparent;
   box-shadow: inset 0 1px mix(black,transparent,0.25);
 }
@@ -7586,11 +7586,11 @@ window#GearyMainWindow.background.csd.fullscreen paned.geary-sidebar-pane-separa
 }
 
 .geary-main-window geary-conversation-viewer#conversation_viewer {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .geary-main-window geary-conversation-viewer#conversation_viewer list.background.conversation-listbox.content {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .geary-main-window geary-conversation-viewer#conversation_viewer list.background.conversation-listbox.content > row.activatable {
@@ -7624,7 +7624,7 @@ window#GearyMainWindow.background.csd.fullscreen paned.geary-sidebar-pane-separa
 }
 
 .geary-main-window geary-conversation-viewer#conversation_viewer searchbar > revealer > box {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-color: mix(black,transparent,0.25);
 }
 
@@ -7720,7 +7720,7 @@ dialog.background.csd > box.vertical.dialog-vbox > grid.horizontal > stack > scr
 dialog.background.csd > box.vertical.dialog-vbox > stack > scrolledwindow,
 dialog.background.csd > box.vertical.dialog-vbox > stack > stack > scrolledwindow {
   border-radius: 0 0 24px 24px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 dialog.background.csd > box.vertical.dialog-vbox > stack > scrolledwindow iconview.view:not(:hover):not(:selected):not(:active),
@@ -7915,7 +7915,7 @@ window.background:not(.csd):not(.popup) > widget > button > button label {
 
 window.background:not(.csd):not(.popup) > menu,
 window.background:not(.csd):not(.popup) > menu > menu {
-  background-color: rgba(51, 51, 51, 0.96);
+  background-color: rgba(51, 51, 51, 0.98);
 }
 
 window.background:not(.csd):not(.popup) > menu > menuitem {
@@ -7944,7 +7944,7 @@ window.background:not(.csd):not(.popup) > window > menu menuitem {
 #MozillaGtkWidget frame,
 #MozillaGtkWidget separator,
 #MozillaGtkWidget scrolledwindow {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 #MozillaGtkWidget headerbar.titlebar {
@@ -7974,7 +7974,7 @@ window.background:not(.csd):not(.popup) > window > menu menuitem {
 
 #MozillaGtkWidget > window.background > menu {
   border: none;
-  background-color: rgba(51, 51, 51, 0.96);
+  background-color: rgba(51, 51, 51, 0.98);
   border-radius: 2px;
 }
 
@@ -8002,7 +8002,7 @@ window.background:not(.csd):not(.popup) > window > menu menuitem {
 }
 
 #MozillaGtkWidget > widget > scrolledwindow > textview {
-  background-color: rgba(36, 36, 36, 0.96);
+  background-color: rgba(42, 42, 42, 0.96);
 }
 
 #MozillaGtkWidget > widget > scrolledwindow > textview text {
@@ -8078,7 +8078,7 @@ window.background.chromium > menubar {
 }
 
 window.background.chromium menu {
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-radius: 0;
   border: 1px solid mix(black,#333333,0.25);
 }
@@ -8128,7 +8128,7 @@ window.background:not(.solid-csd):not(.csd) > notebook {
 
 window.background:not(.solid-csd):not(.csd) > notebook > stack {
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background-color: #242424;
+  background-color: #2a2a2a;
   box-shadow: none;
   border-radius: 6px;
 }
@@ -8175,7 +8175,7 @@ window.background:not(.solid-csd) > grid.horizontal > widget > widget > scrolled
 
 window.background:not(.solid-csd) > grid.horizontal > widget > widget > scrolledwindow > viewport.frame > grid > box.horizontal > #combobox.linked,
 window.background:not(.solid-csd) > grid.horizontal > widget > widget > scrolledwindow > viewport.frame > grid > box.horizontal > grid.horizontal > box.horizontal {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background:not(.solid-csd) > grid.horizontal > widget > widget toolbar.small-button {
@@ -8345,11 +8345,11 @@ toolbar#SubToolBox > toolbutton > button.flat {
 }
 
 box#SubToolbox {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 widget#ToolboxCommon {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 widget#ToolboxCommon button.flat:active {
@@ -8862,7 +8862,7 @@ MsdOsdWindow.background.osd .trough {
 }
 
 .budgie-settings-window.background {
-  background-color: rgba(36, 36, 36, 0.97);
+  background-color: rgba(42, 42, 42, 0.97);
 }
 
 .budgie-settings-window.background buttonbox.inline-toolbar {
@@ -8884,7 +8884,7 @@ MsdOsdWindow.background.osd .trough {
   padding: 0;
   border: 1px solid mix(currentColor,transparent,0.94);
   border-radius: 24px;
-  background-color: rgba(51, 51, 51, 0.96);
+  background-color: rgba(51, 51, 51, 0.98);
   background-clip: padding-box;
   box-shadow: 0 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.65);
 }
@@ -8986,7 +8986,7 @@ MsdOsdWindow.background.osd .trough {
 
 .budgie-popover.background.budgie-menu.background {
   padding: 0;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .budgie-popover.background.budgie-menu scrollbar,
@@ -9062,7 +9062,7 @@ MsdOsdWindow.background.osd .trough {
 
 .budgie-popover.background.budgie-menu list.left-overlay-menu {
   box-shadow: 0 3px 5px rgba(0, 0, 0, 0.25), 0 5px 6px rgba(0, 0, 0, 0.08), 0 0 0 2px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  background-color: #242424;
+  background-color: #2a2a2a;
   padding: 6px;
   margin: 6px;
   border-radius: 12px;
@@ -9809,7 +9809,7 @@ box:not(.unpinned):not(.pinned) > revealer > button.flat.launcher {
 .raven scrolledwindow > .frame > box.vertical > box.vertical .raven-background {
   margin-bottom: -16px;
   border-radius: 0 0 10px 10px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .raven scrolledwindow > .frame > box.vertical > widget > box.vertical {
@@ -9825,7 +9825,7 @@ box:not(.unpinned):not(.pinned) > revealer > button.flat.launcher {
 
 .raven scrolledwindow > .frame > box.vertical > widget > box.vertical .raven-background {
   border-radius: 0 0 10px 10px;
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-top: 1px solid rgba(0, 0, 0, 0.75);
 }
 
@@ -9910,7 +9910,7 @@ box:not(.unpinned):not(.pinned) > revealer > button.flat.launcher {
 
 .raven .raven-background list {
   color: #dadada;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .raven scrolledwindow.raven-background {
@@ -10277,7 +10277,7 @@ window.budgie-switcher-window flowboxchild {
 }
 
 .budgie-run-dialog {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .budgie-run-dialog entry.search {
@@ -10446,7 +10446,7 @@ window#whiskermenu-window {
 }
 
 window#whiskermenu-window entry.search:focus {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window#whiskermenu-window > frame > border {
@@ -10478,7 +10478,7 @@ window#whiskermenu-window box.categories > button.radio:checked:hover, window#wh
 
 window#whiskermenu-window scrolledwindow.frame {
   padding: 3px;
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-radius: 6px;
 }
 
@@ -10641,7 +10641,7 @@ window.background.csd > box.vertical > notebook > stack > scrolledwindow.frame {
 }
 
 window.background.csd > box.vertical > notebook > stack > scrolledwindow.frame > textview {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background.csd > box.vertical > notebook > stack > scrolledwindow.frame > textview > text {
@@ -10698,12 +10698,12 @@ window.background.csd > box.vertical > notebook > stack > scrolledwindow.frame >
 
 .nemo-window.background .nemo-window-pane treeview.view entry, .nemo-window.background .nemo-window-pane treeview.view:selected entry {
   color: #dedede;
-  background-color: #242424;
+  background-color: #2a2a2a;
   border-radius: 6px;
 }
 
 .nemo-window.background .nemo-window-pane > notebook {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .nemo-window.background .nemo-window-pane > notebook infobar > revealer > box {
@@ -11230,7 +11230,7 @@ window.background.csd.unified > deck > grid > paned > .sidebar list > row.activa
 }
 
 window.background.csd.unified > deck > grid > paned > .sidebar list > row.activatable levelbar block.empty {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 window.background.csd.unified > deck > grid > paned > .sidebar list > row.activatable levelbar trough {
@@ -11276,7 +11276,7 @@ label.keycap {
 
 .dynamic-notebook > notebook > stack {
   border-bottom-right-radius: 24px;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .dynamic-notebook > notebook > stack scrolledwindow.view.h2 {
@@ -11305,7 +11305,7 @@ label.keycap {
 }
 
 .dynamic-notebook > notebook treeview.view > frame.cell > entry:focus {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .dynamic-notebook > notebook treeview.view > frame.cell > border {
@@ -11387,7 +11387,7 @@ headerbar.titlebar > grid.linked.horizontal.format-bar button.toggle {
 headerbar.titlebar > grid.linked.horizontal.format-bar:backdrop {
   transition: 150ms ease-out;
   background-image: none;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 headerbar.titlebar.windowhandle > button {
@@ -11433,7 +11433,7 @@ scale.warmth trough {
   transition: 150ms ease-out;
   color: rgba(253, 253, 253, 0.7);
   background-image: none;
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 .terminal-window .search-bar {
@@ -11783,7 +11783,7 @@ toolbar.bottom-toolbar button {
 }
 
 GraniteWidgetsWelcome {
-  background-color: #242424;
+  background-color: #2a2a2a;
 }
 
 GraniteWidgetsWelcome label {

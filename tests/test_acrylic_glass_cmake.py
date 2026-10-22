@@ -1,5 +1,11 @@
 """Static guards for the Acrylic Glass CMake fallback paths."""
 
+import re
+import json
+import shutil
+import subprocess
+
+import pytest
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -42,32 +48,40 @@ def test_acrylic_glass_preset_fits_kcm_ranges():
     """Installer tuning must remain representable in the effect KCM."""
     from steps import acrylic_glass
 
-    preset = dict(acrylic_glass._PRESET)
-    # Contributor/MR tuning is not part of the project preset.
-    assert "AcrylicGlassType" not in preset
-    assert "RgbDriftStrength" not in preset
-    assert preset["BlurStrength"] == "3.5"
-    assert preset["HighlightStrength"] == "0.30"
-    assert preset["HighlightWidth"] == "24"
-    assert preset["MagnifyGlassStrength"] == "0.03"
-    assert preset["RefractionWidth"] == "96"
-    assert preset["Saturation"] == "1.0"
-
+    presets = json.loads((ROOT / "src/presets.json").read_text())
+    assert [p["id"] for p in presets] == ["tahoe", "golden-gate"]
+    assert [p["value"] for p in presets] == [1, 2]
     root = ET.parse(ROOT / "src/kcm/config.ui").getroot()
-    for key in ("RgbDriftStrength", "MagnifyGlassStrength"):
-        if key not in preset:
-            continue
-        widget = root.find(f".//widget[@name='kcfg_{key}']")
-        assert widget is not None
-        maximum = widget.find("./property[@name='maximum']/double")
-        assert maximum is not None and maximum.text is not None
-        assert float(preset[key]) <= float(maximum.text)
+    schema = ET.parse(ROOT / "src/glass.kcfg").getroot()
+    assert schema.find(".//{*}entry[@name='AcrylicGlassType']") is None
+    for preset in presets:
+        for key, value in preset["values"].items():
+            widget = root.find(f".//widget[@name='kcfg_{key}']")
+            assert widget is not None, key
+            assert schema.find(f".//{{*}}entry[@name='{key}']") is not None
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                maximum = widget.find("./property[@name='maximum']")[0]
+                assert 0 <= value <= float(maximum.text), key
+    for key, value in presets[0]["values"].items():
+        default = schema.find(f".//{{*}}entry[@name='{key}']/{{*}}default").text
+        assert default == (str(value).lower() if isinstance(value, bool) else str(value)), key
 
 
-def test_acrylic_glass_installs_the_effect_default_blur(monkeypatch, tmp_path):
-    """The real install path must not replace the KCM default with strength 5."""
+@pytest.mark.parametrize("active,returncode,identity,confirmed", [
+    ("liquidglass\n", 0, True, True),
+    ("liquidglass\n", 0, False, False),
+    ("liquidglass\n", 0, None, False),
+    ("other-liquidglass\n", 0, True, False),
+    ("liquidglass\n", 1, True, False),
+    ("", 0, True, False),
+])
+@pytest.mark.parametrize("edition", ["MacTahoe", "MacGoldenGate"])
+def test_acrylic_glass_installs_the_effect_default_blur(monkeypatch, tmp_path, capsys,
+                                                       active, returncode, identity, confirmed, edition):
+    """Fresh installs apply the edition material and preserve radius overrides."""
     from steps import acrylic_glass
     from subprocess import CompletedProcess
+    monkeypatch.setattr(acrylic_glass, "default_wallpaper", lambda: edition)
 
     build = tmp_path / "build"
     for name in ("src/liquidglass.so", "src/kcm/kwin_liquidglass_config.so"):
@@ -77,30 +91,72 @@ def test_acrylic_glass_installs_the_effect_default_blur(monkeypatch, tmp_path):
     monkeypatch.setattr(acrylic_glass, "BUILD", build)
     monkeypatch.setattr(acrylic_glass, "_plugin_dir", lambda: tmp_path / "plugins")
     monkeypatch.setattr(acrylic_glass, "LEGACY_USER_PLUGIN_DIR", tmp_path / "legacy")
-    monkeypatch.setattr(acrylic_glass, "sudo_install_file", lambda *args: True)
+    monkeypatch.setattr(acrylic_glass, "sudo_install_file", lambda *args, **kwargs: True)
+    monkeypatch.setattr(acrylic_glass, "_activate_effect_binary", lambda *args: True)
+    monkeypatch.setattr(acrylic_glass, "_running_build_matches", lambda: identity)
+    monkeypatch.setattr(acrylic_glass, "_running_plugin_matches", lambda path: None)
     monkeypatch.setattr(acrylic_glass, "qdbus_call", lambda *args: True)
-    monkeypatch.setattr(acrylic_glass, "qdbus_cmd", lambda: None)
+    monkeypatch.setattr(acrylic_glass, "qdbus_cmd", lambda: "probe-qdbus")
     monkeypatch.setattr(acrylic_glass, "have", lambda command: True)
     monkeypatch.setattr(acrylic_glass, "run_user",
-                        lambda command, **kwargs: CompletedProcess(command, 0, "28\n"))
+                        lambda command, **kwargs: CompletedProcess(command, returncode, active)
+                        if command[0] == "probe-qdbus" else CompletedProcess(command, 0, ("28" if command[6].endswith("CornerRadius") else command[-1]) + "\n"))
     monkeypatch.setattr(acrylic_glass.time, "sleep", lambda seconds: None)
     writes = []
     monkeypatch.setattr(acrylic_glass, "kw_write",
                         lambda *args: writes.append(args) or True)
 
     acrylic_glass.install()
+    output = capsys.readouterr().out
+    assert ("Acrylic Glass loaded" in output) == confirmed
+    if returncode != 0 or "liquidglass" not in active.splitlines():
+        assert "activation was not confirmed" in output
+    elif identity is False:
+        assert "previous plugin loaded" in output
+    elif identity is None:
+        assert "running build could not be verified" in output
 
     config = ET.parse(ROOT / "src/glass.kcfg").getroot()
     entry = config.find(".//{*}entry[@name='BlurStrength']/{*}default")
     assert entry is not None
     default = entry.text
-    assert default == "3.5"
+    assert default == "10.0"
     blur_writes = [args for args in writes if "BlurStrength" in args]
     assert blur_writes == [("--file", "kwinrc", "--group", "Effect-liquidglass",
                            "--key", "BlurStrength", default)]
     # The complete install must preserve the #89 workaround, including
     # avoiding the obsolete Menu/Dialog/Tooltip/Bottom radius keys.
     assert not any(args[-2].endswith("CornerRadius") for args in writes)
+
+
+def test_golden_gate_shares_tahoe_optics_with_its_own_gradient(monkeypatch):
+    from steps import acrylic_glass as glass
+    monkeypatch.setattr(glass, "default_wallpaper", lambda: "MacGoldenGate")
+    golden = glass._edition_preset()
+    monkeypatch.setattr(glass, "default_wallpaper", lambda: "MacTahoe")
+    tahoe = glass._edition_preset()
+    assert tahoe["MaterialPreset"] == "1"
+    assert golden["MaterialPreset"] == "2"
+    assert tahoe.keys() == golden.keys()
+    differences = {key for key in tahoe if tahoe[key] != golden[key]}
+    assert differences == {"MaterialPreset", "DarkGradientOverlay",
+                           "GradientTopOpacity", "GradientBottomOpacity"}
+    schema = ET.parse(ROOT / "src/glass.kcfg").getroot()
+    rgb_default = schema.find(".//{*}entry[@name='RgbDriftStrength']/{*}default").text
+    assert float(golden["RgbDriftStrength"]) == float(rgb_default)
+
+
+@pytest.mark.parametrize("saved", [None, "true", "false", ""])
+def test_gradient_default_preserves_saved_toggle(monkeypatch, saved):
+    from subprocess import CompletedProcess
+    from steps import acrylic_glass as glass
+    monkeypatch.setattr(glass, "have", lambda command: True)
+    monkeypatch.setattr(glass, "run_user", lambda command, **kwargs:
+                        CompletedProcess(command, 0, (command[-1] if saved is None else saved) + "\n"))
+    writes = []
+    monkeypatch.setattr(glass, "kw_write", lambda *args: writes.append(args) or True)
+    glass._install_missing_defaults((("DarkGradientOverlay", "true"),))
+    assert [args[-2:] for args in writes] == ([("DarkGradientOverlay", "true")] if saved is None else [])
 
 
 def test_corner_defaults_only_seed_missing_keys(monkeypatch):
@@ -180,3 +236,121 @@ def test_corner_defaults_warn_on_failed_write(monkeypatch, capsys):
     monkeypatch.setattr(acrylic_glass, "kw_write", lambda *args: False)
     acrylic_glass._install_corner_defaults()
     assert "kwriteconfig6" in capsys.readouterr().out
+
+
+def test_acrylic_glass_gates_kwin_68_draw_window_api():
+    """KWin 6.8 (6.7.90 beta onwards) made Effect::drawWindow() return
+    bool and dropped snapToPixelGrid/snapToPixelGridF. The effect must
+    switch its override signature on GLASS_KWIN_68 and keep its own pixel
+    snapping helpers so it builds on 6.6, 6.7 and 6.8."""
+    top = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "VERSION_GREATER_EQUAL 6.7.90" in top
+    src = (ROOT / "src/CMakeLists.txt").read_text(encoding="utf-8")
+    assert "target_compile_definitions(liquidglass PRIVATE GLASS_KWIN_68)" in src
+    assert "target_compile_definitions(liquidglass_x11 PRIVATE GLASS_KWIN_68)" in src
+
+    compat = (ROOT / "src/kwin_version_compat.h").read_text(encoding="utf-8")
+    assert "#ifdef GLASS_KWIN_68" in compat
+    assert "using AcrylicGlassDrawWindowResult = bool;" in compat
+    assert "using AcrylicGlassDrawWindowResult = void;" in compat
+
+    header = (ROOT / "src/effect.h").read_text(encoding="utf-8")
+    assert "AcrylicGlassDrawWindowResult drawWindow(" in header
+
+    effect = (ROOT / "src/effect.cpp").read_text(encoding="utf-8")
+    assert "AcrylicGlassDrawWindowResult BlurEffect::drawWindow(" in effect
+    # KWin's helpers are gone on 6.8; only the local copies may be called.
+    assert re.search(r"(?<![A-Za-z_])snapToPixelGridF?\(", effect) is None
+    assert "inline QRect agSnapToPixelGrid(" in effect
+    assert "inline QRectF agSnapToPixelGridF(" in effect
+
+
+def test_acrylic_glass_selects_abi_per_backend(tmp_path):
+    if not shutil.which("cmake"):
+        pytest.skip("cmake not available")
+    source = (ROOT / "CMakeLists.txt").read_text()
+    start = source.index("if(GLASS_WAYLAND)\n    find_package(KWin")
+    end = source.index("find_package(KDecoration3 REQUIRED)", start)
+    # Run the actual discovery/version logic with synthetic SDK versions.
+    for wayland, x11, expected in [
+        ("6.6.5", "", "OFF;OFF;OFF;OFF"),
+        ("6.7.4", "", "ON;OFF;OFF;OFF"),
+        ("6.7.90", "", "ON;OFF;ON;OFF"),
+        ("6.8.0", "6.7.4", "ON;ON;ON;OFF"),
+        ("", "6.8.0", "OFF;ON;OFF;ON"),
+    ]:
+        script = tmp_path / "versions.cmake"
+        result = tmp_path / "result"
+        script.write_text(
+            # Match the project's policy baseline: older CMake otherwise
+            # treats TRUE as a variable name rather than a boolean (CMP0012).
+            "cmake_minimum_required(VERSION 3.16.0)\n"
+            "macro(find_package)\nendmacro()\n"
+            f"set(GLASS_WAYLAND {'ON' if wayland else 'OFF'})\n"
+            f"set(GLASS_X11 {'ON' if x11 else 'OFF'})\n"
+            "set(KWin_FOUND TRUE)\nset(KWinX11_FOUND TRUE)\n"
+            f'set(KWin_VERSION "{wayland}")\n'
+            f'set(KWinX11_VERSION "{x11}")\n'
+            + source[start:end]
+            + f'file(WRITE "{result}" "${{GLASS_KWIN_67_WAYLAND}};'
+              '${GLASS_KWIN_67_X11};${GLASS_KWIN_68_WAYLAND};'
+              '${GLASS_KWIN_68_X11}")\n')
+        proc = subprocess.run(["cmake", "-P", str(script)],
+                              capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert result.read_text() == expected
+
+
+def test_detects_mapped_plugin_retained_after_atomic_replacement(tmp_path):
+    import mmap
+    from pathlib import Path
+    from steps.acrylic_glass import _plugin_mapping_matches
+
+    plugin = tmp_path / "liquidglass.so"
+    plugin.write_bytes(bytes(4096))
+    with plugin.open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ):
+        assert _plugin_mapping_matches(Path("/proc/self/maps").read_text(), plugin) is True
+        replacement = tmp_path / "replacement.so"
+        replacement.write_bytes(bytes(4096))
+        replacement.replace(plugin)
+        assert _plugin_mapping_matches(Path("/proc/self/maps").read_text(), plugin) is False
+    assert _plugin_mapping_matches(Path("/proc/self/maps").read_text(), plugin) is None
+
+
+def test_versioned_plugin_upgrade_and_identical_reinstall(tmp_path, monkeypatch):
+    import contextlib
+    from steps import acrylic_glass as glass
+
+    monkeypatch.setattr(glass, "_as_root", contextlib.nullcontext)
+
+    def install(source, destination, label):
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        return True
+
+    monkeypatch.setattr(glass, "sudo_install_file", install)
+    source = tmp_path / "build.so"
+    directory = tmp_path / "plugins"
+    source.write_bytes(b"first build")
+    first = glass._versioned_effect_path(source, directory)
+    assert glass._install_effect_binary(source, first)
+    link = directory / "liquidglass.so"
+    assert glass._activate_effect_binary(first, link)
+    assert link.resolve() == first
+    inode = first.stat().st_ino
+    assert glass._install_effect_binary(source, first)
+    assert first.stat().st_ino == inode
+
+    source.write_bytes(b"updated build")
+    second = glass._versioned_effect_path(source, directory)
+    assert second != first
+    assert glass._install_effect_binary(source, second)
+    assert glass._activate_effect_binary(second, link)
+    assert link.resolve() == second
+    assert first.read_bytes() == b"first build"
+    assert second.name == "liquidglass.so"
+    foreign = directory / ".mttkde-liquidglass/custom/liquidglass.so"
+    foreign.parent.mkdir()
+    foreign.write_bytes(b"unowned")
+    assert set(glass._owned_effect_paths(directory)) == {link, first, second}
+    assert not glass._install_effect_binary(source, first)

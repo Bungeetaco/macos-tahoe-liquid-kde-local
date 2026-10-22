@@ -11,7 +11,7 @@ What is actually covered:
 
 2. **Per-distro container matrix** at ``tests/containers/``. One
    Dockerfile per supported distro (arch, cachyos, manjaro, garuda,
-   endeavouros, gentoo, fedora, nobara, opensuse). Inside
+   endeavouros, fedora, nobara, opensuse). Inside
    each container, ``run_in_container.py`` runs the pytest suite
    against that distro's real Python + Qt6 layout, then probes
    ``distro.package_for(token)`` against the distro's real repo
@@ -300,21 +300,7 @@ LIVE_SHIM_BINARIES = (
     "plasma-apply-cursortheme",
     "plasma-changeicons",
     "kbuildsycoca6",
-    # kstart / gdbus: the theme switch quits the live Nautilus or starts a
-    # waiter for it after a GTK stylesheet relink.
-    "kstart",
-    "gdbus",
 )
-
-
-@pytest.fixture(autouse=True)
-def _no_live_nautilus(monkeypatch):
-    """After a GTK stylesheet relink, theme_switch quits the running Nautilus
-    or starts a kstart'ed waiter for it. In-process tests call the real
-    helpers, and one did start a waiter on the maintainer's desktop, so every
-    test sees "Nautilus not running" unless it fakes Nautilus itself."""
-    import theme_switch
-    monkeypatch.setattr(theme_switch, "_nautilus_running", lambda: False)
 
 
 def make_live_shim_dir(tmp_path: Path) -> Path:

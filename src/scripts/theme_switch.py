@@ -6,6 +6,8 @@ plasma-apply-colorscheme (correct [Colors:*] groups + ColorSchemeHash so
 live Qt apps reload the palette); the manual [Colors:*] rewrite remains
 only as a fallback for systems without the tool."""
 
+from localization import tr
+
 import datetime as _dt
 import fcntl
 import hashlib
@@ -28,62 +30,22 @@ KVANTUM_THEME_LIGHT = "mac-tahoe-liquid-kde"
 KVANTUM_THEME_DARK = "mac-tahoe-liquid-kdeDark"
 KVANTUM_STYLE = "kvantum"
 _PROC_ROOT = Path("/proc")
-REDUCED_SUFFIX = "-ReducedTransparency"
+LEGACY_REDUCED_SUFFIX = "-ReducedTransparency"
+DEFAULT_WALLPAPER = "MacTahoe"
 
 
-def _appearance_path() -> Path:
-    return _xdg_config() / "mac-tahoe-liquid-kde/appearance.json"
-
-
-def reduced_transparency() -> bool:
+def default_wallpaper() -> str:
+    """Source/Nix editions use adjacent defaults; installed scripts bake them in."""
+    if Path(__file__).name != "theme_switch.py":
+        return DEFAULT_WALLPAPER
     try:
-        state = json.loads(_appearance_path().read_text())
-        return isinstance(state, dict) and state.get("transparency") == "reduced"
+        value = json.loads(Path(__file__).with_name("defaults.json").read_text())
+        wallpaper = value.get("wallpaper") if isinstance(value, dict) else None
+        if wallpaper in ("MacTahoe", "MacGoldenGate"):
+            return wallpaper
     except (OSError, ValueError):
-        return False
-
-
-def _surface_theme(name: str) -> str:
-    return name + REDUCED_SUFFIX if reduced_transparency() else name
-
-
-def set_transparency(value: str) -> int:
-    """Persist the accessibility preference independently of scheduled mode."""
-    if value not in ("standard", "reduced"):
-        print("Transparency must be standard or reduced", file=sys.stderr)
-        return 1
-    with _theme_transition_lock():
-        if value == "reduced":
-            data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-            required = []
-            for mode in ("Light", "Dark"):
-                name = f"MacTahoeLiquidKde-{mode}{REDUCED_SUFFIX}"
-                required += [data / "plasma/desktoptheme" / name,
-                             Path.home() / ".themes" / name]
-            for name in (KVANTUM_THEME_LIGHT, KVANTUM_THEME_DARK):
-                required.append(_xdg_config() / "Kvantum" / (name + REDUCED_SUFFIX))
-            if any(not path.is_dir() for path in required):
-                print("Reinstall the Plasma, GTK and Kvantum themes first to add "
-                      "reduced-transparency assets.", file=sys.stderr)
-                return 1
-        path = _appearance_path()
-        try:
-            if path.is_symlink():
-                print("Appearance is managed declaratively; change its source configuration.", file=sys.stderr)
-                return 1
-            state = json.loads(path.read_text()) if path.exists() else {}
-            if not isinstance(state, dict):
-                raise ValueError("appearance settings must be an object")
-            state["transparency"] = value
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_suffix(f".{os.getpid()}.tmp")
-            temporary.write_text(json.dumps(state) + "\n")
-            temporary.replace(path)
-        except (OSError, ValueError) as exc:
-            print(f"Could not save appearance: {exc}", file=sys.stderr)
-            return 1
-        mode = detect_mode_by_system() or detect_mode_by_time()
-        return 0 if _apply_unlocked(mode) else 1
+        pass
+    return DEFAULT_WALLPAPER
 
 
 def _have(cmd: str) -> bool:
@@ -229,8 +191,8 @@ def _sync_session_env_from_plasmashell() -> None:
 def _sync_session_env() -> None:
     global _HAS_DBUS
     old_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
-    _sync_session_env_runtime_dir()
     _sync_session_env_from_plasmashell()
+    _sync_session_env_runtime_dir()
     if os.environ.get("DBUS_SESSION_BUS_ADDRESS") != old_bus:
         # A pre-sync probe may have cached a sparse cron env as bus-less.
         _HAS_DBUS = None
@@ -562,7 +524,7 @@ def _wallpaper_path(mode: str) -> Path | None:
     data_home = Path(os.environ.get("XDG_DATA_HOME") or
                      str(Path.home() / ".local/share"))
     base = data_home / "wallpapers"
-    auto = base / "MacTahoe"
+    auto = base / default_wallpaper()
     if auto.is_dir():
         return auto
     legacy = base / ("MacTahoe-Dark" if mode == "dark" else "MacTahoe-Light")
@@ -760,6 +722,18 @@ def _current_wallpapers() -> list[dict[str, object]]:
     return live or _wallpapers_from_config()
 
 
+def _capture_wallpapers_with_retry(*, attempts: int = 4,
+                                   wait_seconds: int = 5) -> list[dict[str, object]]:
+    # Plasma may answer before its desktop containments finish restoring.
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(wait_seconds)
+        current = _current_wallpapers()
+        if current:
+            return current
+    return []
+
+
 def _build_wallpaper_apply_script(
         snapshot: list[dict[str, object]]) -> str:
     by_screen = {
@@ -840,7 +814,7 @@ def _wallpaper_image_is_theme_managed(
     base = Path(os.environ.get("XDG_DATA_HOME") or
                 str(Path.home() / ".local/share")) / "wallpapers"
     managed = [str(base / name).rstrip("/") for name in (
-        "MacTahoe", "MacTahoe-Light", "MacTahoe-Dark")]
+        "MacTahoe", "MacGoldenGate", "MacTahoe-Light", "MacTahoe-Dark")]
     if image.startswith("file://"):
         image = image[7:]
     image = image.rstrip("/")
@@ -886,7 +860,8 @@ def _apply_wallpaper(
     existing_env = _env_bool("MTTKDE_EXISTING_INSTALL")
     existing = (was_initialized or context != "install") \
         if existing_env is None else existing_env
-    current = (_current_wallpapers() if current_snapshot is None
+    current = (_capture_wallpapers_with_retry()
+               if current_snapshot is None
                else _normalize_wallpaper_snapshot(current_snapshot))
     last_applied = _normalize_wallpaper_snapshot(state.get("last_applied"))
     user_screens = set(_normalize_wallpaper_screens(
@@ -897,6 +872,15 @@ def _apply_wallpaper(
     last_by_screen = {
         int(item["screen"]): str(item["image"]) for item in last_applied
     }
+
+    # An unreadable existing desktop is not evidence that we own its
+    # wallpapers. Keep the persisted ownership intact until capture succeeds.
+    # An explicit reset is permission to replace wallpapers even without it.
+    appletsrc = _xdg_config() / "plasma-org.kde.plasma.desktop-appletsrc"
+    if not current and not reset and (was_initialized or
+                                     (existing and appletsrc.exists())):
+        print(tr('wallpaper: capture failed after retries — desktop state unknown, leaving wallpapers untouched'), file=sys.stderr)
+        return True
 
     state["initialized"] = True
     state["enabled"] = bool(enabled)
@@ -963,7 +947,7 @@ def flush_icon_caches() -> None:
 
 
 def _kvantum_theme(mode: str) -> str:
-    return _surface_theme(KVANTUM_THEME_DARK if mode == "dark" else KVANTUM_THEME_LIGHT)
+    return KVANTUM_THEME_DARK if mode == "dark" else KVANTUM_THEME_LIGHT
 
 
 def _set_kvantum_theme(mode: str) -> None:
@@ -1002,6 +986,50 @@ def _set_kvantum_theme(mode: str) -> None:
         pass
 
 
+GTK4_ADAPTIVE_CSS = """/* mac-tahoe-liquid-kde: adaptive GTK 4 */
+@media (prefers-color-scheme: light) {
+  @import url("gtk-Light.css");
+}
+@media (prefers-color-scheme: dark) {
+  @import url("gtk-Dark.css");
+}
+"""
+
+
+def gtk4_legacy_adaptive_css(source: str) -> str:
+    """Keep libadwaita's live palette on GTK versions without media queries.
+
+    The installed GTK theme still supplies concrete colors for plain GTK apps.
+    Its user override must not freeze libadwaita's runtime light/dark palette.
+    """
+    colors = ("window_bg_color", "window_fg_color", "view_bg_color",
+              "popover_bg_color", "dialog_bg_color", "headerbar_bg_color",
+              "headerbar_fg_color", "headerbar_shade_color",
+              "headerbar_darker_shade_color", "shade_color")
+    source = re.sub(r"(?m)^@define-color (?:" + "|".join(colors) + r") [^;]+;\n",
+                    "", source)
+    # Older libadwaita does not export the newer sidebar palette names.
+    for suffix in ("bg", "fg"):
+        source = re.sub(rf"(?m)^@define-color sidebar_{suffix}_color [^;]+;",
+                        f"@define-color sidebar_{suffix}_color @window_{suffix}_color;",
+                        source)
+    return "/* mac-tahoe-liquid-kde: adaptive legacy GTK 4 */\n" + source
+
+
+def _gtk4_supports_media_queries() -> bool:
+    """GTK 4.20 can restyle an already-open app through media queries."""
+    import ctypes
+    import ctypes.util
+    try:
+        library = ctypes.util.find_library("gtk-4")
+        if not library:
+            return False
+        gtk = ctypes.CDLL(library)
+        return (gtk.gtk_get_major_version(), gtk.gtk_get_minor_version()) >= (4, 20)
+    except (OSError, AttributeError):
+        return False
+
+
 def _gtk4_css_is_replaceable(path: Path, themes_root: Path) -> bool:
     """Whether gtk.css is generated/project-owned rather than user CSS.
 
@@ -1014,7 +1042,8 @@ def _gtk4_css_is_replaceable(path: Path, themes_root: Path) -> bool:
         return True
     if path.is_symlink():
         try:
-            return path.readlink().name in {"gtk-Dark.css", "gtk-Light.css"}
+            return path.readlink().name in {"gtk-Dark.css", "gtk-Light.css", "gtk-Adaptive.css",
+                                           "gtk-AdaptiveLegacy.css"}
         except OSError:
             return False
     if not path.is_file():
@@ -1028,23 +1057,28 @@ def _gtk4_css_is_replaceable(path: Path, themes_root: Path) -> bool:
         return True
     if text.endswith(import_line):
         text = text[:-len(import_line)].rstrip()
+    if text == GTK4_ADAPTIVE_CSS.strip():
+        return True
     for variant in ("MacTahoeLiquidKde-Light", "MacTahoeLiquidKde-Dark",
-                    "MacTahoeLiquidKde-Light" + REDUCED_SUFFIX,
-                    "MacTahoeLiquidKde-Dark" + REDUCED_SUFFIX):
+                    "MacTahoeLiquidKde-Light" + LEGACY_REDUCED_SUFFIX,
+                    "MacTahoeLiquidKde-Dark" + LEGACY_REDUCED_SUFFIX):
         gtk4 = themes_root / variant / "gtk-4.0"
         for name in ("gtk.css", "gtk-Light.css", "gtk-Dark.css",
                      "gtk-dark.css"):
             candidate = gtk4 / name
             try:
-                if candidate.is_file() and candidate.read_text(
-                        encoding="utf-8").strip() == text:
-                    return True
+                if candidate.is_file():
+                    source = candidate.read_text(encoding="utf-8")
+                    if source.strip() == text:
+                        return True
+                    if name == "gtk-Light.css" and gtk4_legacy_adaptive_css(source).strip() == text:
+                        return True
             except OSError:
                 continue
     return False
 
 
-def _apply_local_extras(mode: str, context: str = "user") -> None:
+def _apply_local_extras(mode: str) -> None:
     # widgetStyle remains the Qt plugin name "kvantum", but the profile
     # itself must match the mode. Both SVGs contain literal surface colors;
     # respect_DE=true cannot recolor those assets.
@@ -1052,7 +1086,7 @@ def _apply_local_extras(mode: str, context: str = "user") -> None:
 
     home = Path.home()
     gtk_dest = home / ".themes"
-    gtk_theme = _surface_theme("MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde-Light")
+    gtk_theme = "MacTahoeLiquidKde-Dark" if mode == "dark" else "MacTahoeLiquidKde-Light"
 
     if (gtk_dest / gtk_theme).is_dir():
         _qdbus("org.kde.GtkConfig", "/GtkConfig",
@@ -1086,7 +1120,7 @@ def _apply_local_extras(mode: str, context: str = "user") -> None:
                 try:
                     shutil.copytree(src, gtk4_dest / sub, dirs_exist_ok=True)
                 except OSError as exc:
-                    print(f"theme apply: gtk4 {sub} copy skipped: {exc}",
+                    print(tr('theme apply: gtk4 {sub} copy skipped: {exc}', sub=sub, exc=exc),
                           file=sys.stderr)
             for fn in ("gtk-Dark.css", "gtk-Light.css"):
                 src = gtk4_src / fn
@@ -1094,26 +1128,28 @@ def _apply_local_extras(mode: str, context: str = "user") -> None:
                     try:
                         shutil.copy2(src, gtk4_dest / fn)
                     except OSError as exc:
-                        print(f"theme apply: gtk4 {fn} copy skipped: {exc}",
+                        print(tr('theme apply: gtk4 {fn} copy skipped: {exc}', fn=fn, exc=exc),
                               file=sys.stderr)
 
             gtk4_css = gtk4_dest / "gtk.css"
             try:
                 if _gtk4_css_is_replaceable(gtk4_css, gtk_dest):
-                    target = f"gtk-{mode.capitalize()}.css"
-                    before = (os.readlink(gtk4_css)
-                              if gtk4_css.is_symlink() else None)
+                    if _gtk4_supports_media_queries():
+                        adaptive = gtk4_dest / "gtk-Adaptive.css"
+                        adaptive.write_text(GTK4_ADAPTIVE_CSS, encoding="utf-8")
+                    else:
+                        adaptive = gtk4_dest / "gtk-AdaptiveLegacy.css"
+                        adaptive.write_text(gtk4_legacy_adaptive_css(
+                            (gtk4_dest / "gtk-Light.css").read_text(encoding="utf-8")),
+                            encoding="utf-8")
+                    target = adaptive.name
                     if gtk4_css.is_symlink() or gtk4_css.exists():
                         gtk4_css.unlink()
                     gtk4_css.symlink_to(target)
-                    if before != target and context != "install":
-                        # The installer's Nautilus step restarts it itself.
-                        refresh_nautilus_soon()
                 else:
-                    print("theme apply: custom gtk4 gtk.css preserved; "
-                          "Nautilus theme override skipped", file=sys.stderr)
+                    print(tr('theme apply: custom gtk4 gtk.css preserved; Nautilus theme override skipped'), file=sys.stderr)
             except OSError as exc:
-                print(f"theme apply: gtk4 gtk.css link skipped: {exc}",
+                print(tr('theme apply: gtk4 gtk.css link skipped: {exc}', exc=exc),
                       file=sys.stderr)
 
     flush_icon_caches()
@@ -1140,17 +1176,15 @@ def write_kde_theme_config(
         scheme, plasma = "MacTahoeLiquidKdeLight", "MacTahoeLiquidKde-Light"
         widget, aurorae = KVANTUM_STYLE, "__aurorae__svg__MacTahoeLiquidKde-Light"
 
-    plasma = _surface_theme(plasma)
-
     # Ask KDE to apply the palette while kdeglobals still names the outgoing
     # scheme.  If we stamp General/ColorScheme first, KDE can conclude the
     # target is already active and skip its live palette notification, leaving
     # plasmashell popups on the previous colors even though disk is correct.
     #
-    # Reinstall is the self-healing path for an already-mixed session.  When
+    # Reapplying a mode is the self-healing path for an already-mixed session. When
     # the requested name is already on disk, briefly apply the opposite scheme
-    # first so KDE observes a real transition; the installer's final Plasma
-    # restart then loads the converged target into every containment.
+    # first so KDE observes a real transition and notifies running consumers,
+    # even outside the installer where Plasma will not be restarted.
     if force_color_reload and _kread(
             "kdeglobals", "General", "ColorScheme") == scheme:
         opposite = ("MacTahoeLiquidKdeLight" if mode == "dark"
@@ -1318,10 +1352,7 @@ def _restore_or_warn_foreign_effects(enabled_before: list[str]) -> list[str]:
 
     for effect in missing:
         print(
-            f"theme apply: your KWin effect '{effect}' is enabled but KWin "
-            "could not load it after the theme switch. The switcher retried "
-            "it and left your setting enabled; rebuild/reinstall the effect "
-            "for the current KWin if it remains absent.",
+            tr("theme apply: your KWin effect '{effect}' is enabled but KWin could not load it after the theme switch. The switcher retried it and left your setting enabled; rebuild/reinstall the effect for the current KWin if it remains absent.", effect=effect),
             file=sys.stderr,
         )
     return missing
@@ -1346,7 +1377,17 @@ def reconfigure_kwin_preserving_foreign_effects() -> list[str]:
 _OWN_COMPILED_EFFECTS = ("liquidglass",)
 
 
-def _restore_own_compiled_effects() -> None:
+def refresh_acrylic_glass() -> None:
+    """Recreate enabled glass after Plasma has replaced its popup surfaces.
+
+    Reconfigure alone can leave stale popup geometry after an appearance
+    transition, observed on a 150% desktop. Reloading rebuilds the surface
+    subscriptions and masks without changing the user's radius settings.
+    """
+    _restore_own_compiled_effects(refresh=True)
+
+
+def _restore_own_compiled_effects(*, refresh: bool = False) -> None:
     plugins = _parse_ini(_kwinrc_path()).get("Plugins", {})
     enabled = [
         effect for effect in _OWN_COMPILED_EFFECTS
@@ -1359,7 +1400,10 @@ def _restore_own_compiled_effects() -> None:
         return
     for effect in enabled:
         if _effect_is_loaded(effect, loaded):
-            continue
+            if not refresh:
+                continue
+            _qdbus("org.kde.KWin", "/Effects",
+                   "org.kde.kwin.Effects.unloadEffect", effect)
         _qdbus("org.kde.KWin", "/Effects",
                "org.kde.kwin.Effects.loadEffect", effect)
         for attempt in range(3):
@@ -1369,10 +1413,7 @@ def _restore_own_compiled_effects() -> None:
                 break
         else:
             print(
-                f"theme apply: your KWin effect '{effect}' is enabled but "
-                "KWin could not load it after the theme switch. Rebuild/"
-                "reinstall the effect for the current KWin if it remains "
-                "absent.",
+                tr("theme apply: your KWin effect '{effect}' is enabled but KWin could not load it after the theme switch. Rebuild/reinstall the effect for the current KWin if it remains absent.", effect=effect),
                 file=sys.stderr,
             )
 
@@ -1482,152 +1523,23 @@ def cycle_widget_style_live(target: str) -> bool:
     return all(phase_ok)
 
 
-# Nautilus runs as a D-Bus-activated background service and GTK reads the
-# user stylesheet (~/.config/gtk-4.0/gtk.css) only at startup, so after a
-# light/dark switch the running service keeps painting the outgoing mode
-# until it restarts. Quit it once no window is open; D-Bus starts it again
-# on demand with the new stylesheet. Open windows are never closed for this
-# (quitting could cut a file copy short): a waiter started with kstart (which
-# outlives the oneshot theme service, and needs no init-specific service
-# manager) quits it once the last window closes.
-# Short enough to catch "close the window, open a new one" (a 20 s poll
-# missed it and the new window joined the stale process); a check is one
-# busctl property read.
-_NAUTILUS_REFRESH_POLL_SECONDS = 1
-_NAUTILUS_REFRESH_MAX_SECONDS = 13 * 3600
+def refresh_icons_live() -> None:
+    """Reload running Qt apps after look-and-feel moves icon defaults.
 
-
-def _nautilus_running() -> bool:
-    if not _have("pgrep"):
-        return False
-    try:
-        return _run_user(["pgrep", "-x", "nautilus"], timeout=5).returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-
-
-def _nautilus_window_count() -> int | None:
-    """Open Nautilus windows, or None when that cannot be read.
-
-    --auto-start=no: asking must never launch Nautilus."""
-    if not _have("busctl"):
-        return None
-    try:
-        reply = _run_user(
-            ["busctl", "--user", "--auto-start=no", "--json=short",
-             "get-property", "org.gnome.Nautilus",
-             "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
-             "OpenWindowsWithLocations"],
-            timeout=5, capture=True)
-    except subprocess.TimeoutExpired:
-        return None
-    if reply.returncode != 0:
-        return None
-    try:
-        return len(json.loads(reply.stdout)["data"])
-    except (ValueError, KeyError, TypeError):
-        return None
-
-
-_NAUTILUS_IDLE_SAMPLE_SECONDS = 2.0
-_NAUTILUS_IDLE_MAX_BYTES = 256 * 1024
-
-
-def _nautilus_io_bytes() -> int | None:
-    """Bytes Nautilus has read + written so far (/proc/<pid>/io), or None."""
-    if not _have("pgrep"):
-        return None
-    try:
-        out = _run_user(["pgrep", "-x", "nautilus"], timeout=5,
-                        capture=True).stdout
-    except subprocess.TimeoutExpired:
-        return None
-    total = 0
-    pids = out.split()
-    for pid in pids:
+    The look-and-feel tool can briefly remove the explicit Icons/Theme key.
+    Refresh the platform theme's cached setting before rebuilding icon loaders,
+    otherwise already-open apps can retain Breeze after the final config write.
+    """
+    if not _has_session_dbus() or not _have("dbus-send"):
+        return
+    for arguments in (
+        ["/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", "int32:4", "int32:0"],
+        ["/KIconLoader", "org.kde.KIconLoader.iconChanged", "int32:0"],
+    ):
         try:
-            for line in Path(f"/proc/{pid}/io").read_text().splitlines():
-                key, _, value = line.partition(":")
-                if key in ("rchar", "wchar"):
-                    total += int(value)
-        except (OSError, ValueError):
-            return None
-    return total if pids else None
-
-
-def _nautilus_idle() -> bool:
-    """No file transfer running: Nautilus moved almost no data for a moment.
-
-    Transfers hold the application, but nothing exports that over D-Bus,
-    and the exit used below (`kill`, g_application_quit) ignores holds, so
-    a copy in progress would be cut short. A copy moves far more than this
-    threshold in two seconds; an idle Nautilus moves next to nothing."""
-    before = _nautilus_io_bytes()
-    time.sleep(_NAUTILUS_IDLE_SAMPLE_SECONDS)
-    after = _nautilus_io_bytes()
-    return (before is not None and after is not None
-            and after - before < _NAUTILUS_IDLE_MAX_BYTES)
-
-
-def _quit_nautilus() -> bool:
-    # Nautilus 51: app action "quit" only closes the windows; the
-    # --gapplication-service process keeps running. "kill" is what
-    # `nautilus --quit` uses: g_application_quit. Called only with no
-    # window open and no transfer running.
-    if not _have("gdbus"):
-        return False
-    try:
-        return _run_user(
-            ["gdbus", "call", "--session", "--dest", "org.gnome.Nautilus",
-             "--object-path", "/org/gnome/Nautilus",
-             "--method", "org.gtk.Actions.Activate", "kill", "[]", "{}"],
-            timeout=10).returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-
-
-def refresh_nautilus_soon() -> None:
-    """Restart an idle Nautilus now, or wait for its windows to close."""
-    if not _nautilus_running():
-        return  # the next launch reads the new stylesheet anyway
-    if _nautilus_window_count() == 0 and _nautilus_idle():
-        if not _quit_nautilus():
-            print("theme apply: Nautilus restart skipped", file=sys.stderr)
-        return
-    # Windows open, a transfer running, or unreadable: wait in the background.
-    if not _have("kstart"):
-        print("theme apply: kstart missing, Nautilus keeps its theme until "
-              "it restarts", file=sys.stderr)
-        return
-    try:
-        _run_user(["kstart", sys.executable, str(Path(__file__).resolve()),
-                   "refresh-nautilus"], timeout=10)
-    except subprocess.TimeoutExpired:
-        print("theme apply: Nautilus refresh wait not started",
-              file=sys.stderr)
-
-
-def wait_and_refresh_nautilus(
-        poll: float = _NAUTILUS_REFRESH_POLL_SECONDS,
-        limit: float = _NAUTILUS_REFRESH_MAX_SECONDS) -> int:
-    """`refresh-nautilus`: quit Nautilus as soon as no window is open.
-
-    One waiter at a time: a second switch while one waits just leaves it
-    running (the restart picks up whichever stylesheet is current then)."""
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
-    lock = open(runtime / "mac-tahoe-nautilus-refresh.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return 0
-    deadline = time.monotonic() + limit
-    while time.monotonic() < deadline:
-        if not _nautilus_running():
-            return 0
-        if _nautilus_window_count() == 0 and _nautilus_idle():
-            return 0 if _quit_nautilus() else 1
-        time.sleep(poll)
-    return 1
+            _run_user(["dbus-send", "--session", "--type=signal", *arguments], timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def _apply_unlocked(mode: str, context: str = "user") -> bool:
@@ -1648,7 +1560,7 @@ def _apply_unlocked(mode: str, context: str = "user") -> bool:
     # Capture before the live look-and-feel apply.  Even if a third-party LAF
     # carries wallpaper defaults, it must not erase the outgoing custom choice
     # before our per-mode state has seen it.
-    wallpaper_before = _current_wallpapers()
+    wallpaper_before = _capture_wallpapers_with_retry()
 
     # Apply the live look-and-feel while Plasma still sees the outgoing
     # package in kdeglobals.  Writing the target package first can make the
@@ -1656,30 +1568,30 @@ def _apply_unlocked(mode: str, context: str = "user") -> bool:
     # individual panel containments on the outgoing Plasma theme.
     if context != "install":
         if not _apply_lookandfeel_live(laf):
-            print("theme apply: live look-and-feel apply skipped",
+            print(tr('theme apply: live look-and-feel apply skipped'),
                   file=sys.stderr)
 
     config_ok = write_kde_theme_config(
-        mode, force_color_reload=context == "install",
+        mode, force_color_reload=True,
     )
     if not config_ok:
-        print("theme apply: core KDE config writes failed, theme not "
-              "fully applied", file=sys.stderr)
+        print(tr('theme apply: core KDE config writes failed, theme not fully applied'), file=sys.stderr)
     try:
-        _apply_local_extras(mode, context=context)
+        _apply_local_extras(mode)
     except Exception as exc:
-        print(f"theme apply: extras step failed, continuing: {exc!r}",
+        print(tr('theme apply: extras step failed, continuing: {exc!r}', exc=exc),
               file=sys.stderr)
     try:
         _apply_wallpaper(mode, context=context,
                          current_snapshot=wallpaper_before)
     except Exception as exc:
-        print(f"theme apply: wallpaper step failed, continuing: {exc!r}",
+        print(tr('theme apply: wallpaper step failed, continuing: {exc!r}', exc=exc),
               file=sys.stderr)
     if not apply_cursortheme_live(cursor):
-        print("theme apply: live cursor apply skipped", file=sys.stderr)
+        print(tr('theme apply: live cursor apply skipped'), file=sys.stderr)
     if not cycle_widget_style_live(widget):
-        print("theme apply: widget-style cycle skipped", file=sys.stderr)
+        print(tr('theme apply: widget-style cycle skipped'), file=sys.stderr)
+    refresh_icons_live()
     # Keep the dock translucent so the glass shows through (a theme apply can
     # drop panelOpacity, painting an opaque black panel over the effect).
     patch_dock_transparency()
@@ -1714,30 +1626,25 @@ def follow_system() -> int:
 
 USAGE = ("Usage: mac-tahoe-theme-switch "
          "{light|dark|auto|follow-system} [install]\n"
-         "       mac-tahoe-theme-switch transparency {standard|reduced}\n"
          "       mac-tahoe-theme-switch patch-dock")
 
 
 def main(argv: list[str]) -> int:
     if not argv:
-        print(USAGE, file=sys.stderr)
+        print(tr(USAGE), file=sys.stderr)
         return 1
 
     _sync_session_env()
     mode = argv[0]
-    if mode == "transparency":
-        return set_transparency(argv[1]) if len(argv) == 2 else 1
     if mode == "patch-dock" and len(argv) == 1:
         patch_dock_transparency()
         return 0
     if mode == "follow-system":
         return follow_system()
-    if mode == "refresh-nautilus" and len(argv) == 1:
-        return wait_and_refresh_nautilus()
     if mode == "auto":
         mode = detect_mode_by_time()
     if mode not in ("light", "dark"):
-        print(USAGE, file=sys.stderr)
+        print(tr(USAGE), file=sys.stderr)
         return 1
 
     context = argv[1] if len(argv) > 1 else "user"

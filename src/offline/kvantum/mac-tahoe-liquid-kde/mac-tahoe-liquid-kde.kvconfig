@@ -12,7 +12,7 @@ spread_progressbar=true
 composite=true
 menu_shadow_depth=4
 spread_menuitems=false
-tooltip_shadow_depth=5
+tooltip_shadow_depth=6
 scroll_width=14
 scroll_arrows=false
 scroll_min_extent=50
@@ -62,7 +62,7 @@ submenu_delay=250
 transient_groove=false
 tree_branch_line=true
 no_inactiveness=false
-reduce_menu_opacity=45
+reduce_menu_opacity=0
 click_behavior=0
 contrast=1.00
 dialog_button_layout=0
@@ -71,8 +71,8 @@ saturation=1.00
 scrollable_menu=true
 shadowless_popup=false
 drag_from_buttons=false
-menu_blur_radius=14
-tooltip_blur_radius=22
+menu_blur_radius=9
+tooltip_blur_radius=6
 
 [GeneralColors]
 window.color=#f5f5f58C
@@ -509,6 +509,14 @@ frame.element=menu
 interior.element=menu
 text.normal.color=#333333
 
+
+text.shadow=true
+text.shadow.color=black
+text.shadow.xshift=0
+text.shadow.yshift=1
+text.shadow.depth=2
+text.shadow.alpha=30
+
 [MenuItem]
 inherits=PanelButtonCommand
 frame=true
@@ -518,7 +526,7 @@ indicator.element=menuitem
 highlight.text.color=#ffffff
 text.normal.color=#333333
 text.focus.color=#ffffff
-text.shadow=false
+
 text.margin.top=0
 text.margin.bottom=0
 text.margin.left=6
@@ -527,8 +535,10 @@ frame.top=3
 frame.bottom=3
 frame.left=3
 frame.right=3
-frame.expansion=0
+frame.expansion=12
 min_height=6
+
+text.shadow=false
 
 [ComboBox]
 inherits=PanelButtonCommand

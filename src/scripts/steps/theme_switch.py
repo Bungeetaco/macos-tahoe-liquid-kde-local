@@ -1,6 +1,10 @@
 """Installer step: copy the Python theme-switch + schedulers into ~/.local."""
 
+from localization import tr
+from localization_bundle import standalone_source
+
 import os
+import json
 import signal
 import shutil
 import subprocess
@@ -14,6 +18,7 @@ from steps._scheduler import (
     RemovalStatus, cron_command, install_at_times, is_systemd, remove_periodic,
 )
 from utils import run_user
+from theme_switch import default_wallpaper
 
 BIN_DEST = HOME / ".local/bin/mac-tahoe-theme-switch"
 SVC_DIR = HOME / ".config/systemd/user"
@@ -169,14 +174,23 @@ def deps():
 
 
 def _install_units() -> bool:
+    # A persistent timer can run immediately when started. Keep both launch
+    # paths stopped until install has recorded its initial wallpaper choice.
+    if not _teardown_units():
+        return False
     for u in UNITS:
         src = offline(u)
         if src.is_file():
             shutil.copy2(src, SVC_DIR / u)
     results = [_user_service("daemon-reload")]
-    for verb in ("enable", "start"):
-        results.append(_user_service(verb, *UNITS))
+    results.append(_user_service("enable", *UNITS))
     return all(results)
+
+
+def start_schedule() -> None:
+    if theme_mode() == "auto" and is_systemd():
+        if not _user_service("start", UNITS[1]):
+            warn(tr('Theme switch: user timer could not be started'))
 
 
 def _teardown_units(units=UNITS) -> bool:
@@ -227,7 +241,7 @@ def _neutralize_switcher() -> bool:
     except FileNotFoundError:
         return True
     except OSError as exc:
-        warn(f"Theme switcher could not be neutralized ({exc})")
+        warn(tr('Theme switcher could not be neutralized ({exc})', exc=exc))
         return False
 
 
@@ -251,6 +265,12 @@ def install() -> None:
     BIN_DEST.parent.mkdir(parents=True, exist_ok=True)
     if PY_SRC.is_file():
         shutil.copy2(PY_SRC, BIN_DEST)
+        # Bake the edition into the standalone executable so login, cron and
+        # manual switches keep it without an environment variable or checkout.
+        source = BIN_DEST.read_text()
+        BIN_DEST.write_text(standalone_source(source).replace(
+            'DEFAULT_WALLPAPER = "MacTahoe"',
+            f'DEFAULT_WALLPAPER = {json.dumps(default_wallpaper())}', 1))
         BIN_DEST.chmod(0o755)
     SVC_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -261,22 +281,19 @@ def install() -> None:
             # A previous OpenRC boot may have left our marked cron lines.
             cron_status = remove_periodic(CRON_TAG)
             if not _cron_removal_complete(cron_status):
-                warn("Theme switch: previous cron schedule could not be "
-                     "removed; duplicate auto transitions may remain")
+                warn(tr('Theme switch: previous cron schedule could not be removed; duplicate auto transitions may remain'))
             if not _install_units():
-                warn("Theme switch: user timer could not be enabled")
+                warn(tr('Theme switch: user timer could not be enabled'))
         else:
             # Conversely, remove stale user units before scheduling cron.
             if not _teardown_units():
-                warn("Theme switch: stale systemd unit files could not be "
-                     "removed")
+                warn(tr('Theme switch: stale systemd unit files could not be removed'))
             # OpenRC: fixed-time cron lines at 06:00/18:00. There is no
             # login-time oneshot equivalent, but the binary is idempotent
             # and the timed flips are what matter.
             command = cron_command(BIN_DEST, "auto")
             if not install_at_times(CRON_TAG, CRON_TIMES, command):
-                warn("Theme switch: crontab write failed — "
-                     "is a cron daemon installed?")
+                warn(tr('Theme switch: crontab write failed — is a cron daemon installed?'))
     else:
         # Pinned --light/--dark: tear down any schedule a previous --auto
         # install left so it can't fight the pinned mode at next login.
@@ -293,14 +310,13 @@ def install() -> None:
                 detail = " (running switcher still draining)"
             else:
                 detail = ""
-            fail("Theme switch pinned mode not installed — previous schedule "
-                 f"could not be stopped safely{detail}")
+            fail(tr('Theme switch pinned mode not installed — previous schedule could not be stopped safely{detail}', detail=tr(detail)))
             return
 
     if BIN_DEST.is_file() and BIN_DEST.stat().st_mode & 0o111:
-        ok("Theme switcher installed")
+        ok(tr('Theme switcher installed'))
     else:
-        warn("Theme switcher not installed")
+        warn(tr('Theme switcher not installed'))
 
 
 _LEGACY_BIN = HOME / ".local/bin/mactahoe-theme-switch"
@@ -394,8 +410,7 @@ def uninstall() -> None:
             detail = "an already-running switcher could not be drained"
         else:
             detail = "installed command was neutralized"
-        fail("Theme switch removal incomplete — a previous schedule could "
-             f"not be removed safely ({detail})")
+        fail(tr('Theme switch removal incomplete — a previous schedule could not be removed safely ({detail})', detail=tr(detail)))
         # Unlinking a script does not stop a process which already exec'd it.
         # Until both the schedule and command are proven inert, retain the
         # ownership/config state that such a process can still read or rewrite.
@@ -406,7 +421,7 @@ def uninstall() -> None:
         try: p.unlink()
         except FileNotFoundError: pass
         except OSError as exc:
-            warn(f"Theme switch state could not be removed ({p}: {exc})")
+            warn(tr('Theme switch state could not be removed ({p}: {exc})', p=p, exc=exc))
             state_cleanup_ok = False
 
     config_cleanup_ok = all((
@@ -418,7 +433,6 @@ def uninstall() -> None:
                  "--key", "DefaultDarkLookAndFeel", "--delete"),
     ))
     if not state_cleanup_ok or not config_cleanup_ok:
-        fail("Theme switch removal incomplete — local state or KDE settings "
-             "could not be cleared")
+        fail(tr('Theme switch removal incomplete — local state or KDE settings could not be cleared'))
         return
-    ok("Theme switcher removed")
+    ok(tr('Theme switcher removed'))

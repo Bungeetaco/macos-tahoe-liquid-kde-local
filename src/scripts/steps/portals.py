@@ -1,3 +1,4 @@
+from localization import tr
 import os
 import signal
 import subprocess
@@ -74,14 +75,19 @@ def _bounce_services() -> None:
             continue
 
 
+def deps() -> list[str]:
+    # Settings routing needs the GTK backend even on a minimal KDE desktop.
+    return ["xdg-desktop-portal-gtk:xdg-desktop-portal-gtk"]
+
+
 def install() -> None:
     CONF_DIR.mkdir(parents=True, exist_ok=True)
     try:
         CONF_FILE.write_text(ROUTING)
     except OSError as exc:
-        fail(f"KDE portal routing: {exc}")
+        fail(tr('KDE portal routing: {exc}', exc=exc))
         return
-    ok("KDE portal routing installed")
+    ok(tr('KDE portal routing installed'))
     _bounce_services()
 
 
@@ -89,9 +95,9 @@ def uninstall() -> None:
     if CONF_FILE.is_file():
         try:
             CONF_FILE.unlink()
-            ok("KDE portal routing removed")
+            ok(tr('KDE portal routing removed'))
         except OSError:
-            fail("KDE portal routing")
+            fail(tr('KDE portal routing'))
     else:
-        ok("KDE portal routing (not installed)")
+        ok(tr('KDE portal routing (not installed)'))
     _bounce_services()

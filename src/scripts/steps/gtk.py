@@ -1,9 +1,9 @@
+from localization import tr
 import shutil
 import subprocess
-from theme_variants import SUFFIX
 
 from steps._helpers import (
-    HOME, fail, have, info, install_tree, install_reduced_variant, offline, ok, qdbus_call, remove_tree,
+    HOME, fail, have, info, install_tree, offline, ok, qdbus_call, remove_tree,
 )
 from utils import run_user
 
@@ -12,15 +12,20 @@ VARIANTS = ("MacTahoeLiquidKde-Light", "MacTahoeLiquidKde-Dark")
 GTK4_DEST = HOME / ".config/gtk-4.0"
 GTK4_FILES_TO_REMOVE = (
     "gtk.css", "gtk-dark.css", "gtk-Dark.css", "gtk-Light.css",
+    "gtk-Adaptive.css", "gtk-AdaptiveLegacy.css",
     "colors.css", "window_decorations.css",
 )
 GTK4_DIRS_TO_REMOVE = ("assets", "windows-assets")
 
 
+def deps() -> list[str]:
+    return ["kde-gtk-config:kde-gtk-config"]
+
+
 def install() -> None:
     src = offline("gtk")
     if not src.is_dir():
-        fail(f"GTK theme source not found at {src}")
+        fail(tr('GTK theme source not found at {src}', src=src))
         return
 
     DEST_DIR.mkdir(parents=True, exist_ok=True)
@@ -30,7 +35,9 @@ def install() -> None:
             continue
         if install_tree(src / v, DEST_DIR / v, v):
             n += 1
-            install_reduced_variant(src / v, DEST_DIR / (v + SUFFIX), "gtk")
+    # A minimal Plasma session may have started before deps installed this
+    # module. Load it now so the final theme switch also reaches GTK settings.
+    qdbus_call("org.kde.kded6", "/kded", "org.kde.kded6.loadModule", "gtkconfig")
     if have("gsettings"):
         run_user(
             ["gsettings", "set", "org.gnome.desktop.wm.preferences",
@@ -38,14 +45,14 @@ def install() -> None:
             check=False,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-    info(f"{n} GTK themes installed/reinstalled")
+    info(tr('{n} GTK themes installed/reinstalled', n=n))
 
 
 def uninstall() -> None:
     n = 0
     for v in VARIANTS:
-        remove_tree(DEST_DIR / (v + SUFFIX))
-        if remove_tree(DEST_DIR / v, f"{v} removed"):
+        remove_tree(DEST_DIR / (v + "-ReducedTransparency"))
+        if remove_tree(DEST_DIR / v, tr('{v} removed', v=v)):
             n += 1
 
     # Wipe ~/.config/gtk-4.0/* — kde-gtk-config regenerates its own files on
@@ -68,4 +75,4 @@ def uninstall() -> None:
             run_user(["gsettings", "reset", schema, key],
                      check=False,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    info(f"{n} GTK themes removed")
+    info(tr('{n} GTK themes removed', n=n))

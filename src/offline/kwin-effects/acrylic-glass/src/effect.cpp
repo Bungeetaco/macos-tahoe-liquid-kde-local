@@ -7,8 +7,10 @@
 */
 
 #include "effect.h"
+#include "build_identity.h"
 // KConfigSkeleton
 #include "glassconfig.h"
+#include "roundedblurshape.h"
 
 #include "core/pixelgrid.h"
 #include "core/rendertarget.h"
@@ -45,6 +47,7 @@
 #include <QWindow>
 #include <cmath> // for ceil()
 #include <cstdlib>
+#include <climits>
 
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -62,18 +65,51 @@ static void ensureResources()
     Q_INIT_RESOURCE(liquidglass);
 }
 
+static QString shaderPath(const QString& name, const QString& extension)
+{
+    // KWin 6.7+ loads the requested file verbatim and translates modern
+    // GLSL for the active context. Legacy attribute/varying syntax fails
+    // on the GLES 3 context used by KWin 6.8.
+#if ACRYLIC_GLASS_KWIN_6_7
+    return QStringLiteral(MTTKDE_GLASS_RESOURCE_PREFIX "shaders/") + name + QStringLiteral("_core.") + extension;
+#else
+    return QStringLiteral(MTTKDE_GLASS_RESOURCE_PREFIX "shaders/") + name + QStringLiteral(".") + extension;
+#endif
+}
+
 namespace KWin {
+
+QString BlurEffect::debug(const QString &) const
+{
+    return QStringLiteral(MTTKDE_GLASS_BUILD_ID);
+}
 
 #if ACRYLIC_GLASS_KWIN_6_7
 /// 6.7 removed the global scaledRect() helper (it lived in
 /// effect/globals.h pre-6.7). Re-provide it verbatim so the three call
-/// sites below stay version-agnostic; snapToPixelGrid* are still in the
-/// KWin headers.
+/// sites below stay version-agnostic.
 inline QRectF scaledRect(const QRectF& rect, qreal scale)
 {
     return QRectF{rect.x() * scale, rect.y() * scale, rect.width() * scale, rect.height() * scale};
 }
 #endif
+
+/// 6.8 removed snapToPixelGrid / snapToPixelGridF (replaced by the
+/// scale-aware snapToPixels in core/pixelgrid.h). Re-provide the old
+/// round-both-corners semantics under local names so every KWin
+/// version resolves the same implementation.
+inline QRectF agSnapToPixelGridF(const QRectF& rect)
+{
+    return QRectF(QPointF(std::round(rect.left()), std::round(rect.top())),
+                  QPointF(std::round(rect.right()), std::round(rect.bottom())));
+}
+
+inline QRect agSnapToPixelGrid(const QRectF& rect)
+{
+    const QPoint topLeft(std::round(rect.left()), std::round(rect.top()));
+    const QPoint bottomRight(std::round(rect.right()), std::round(rect.bottom()));
+    return QRect(topLeft.x(), topLeft.y(), bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y());
+}
 
 /// X11 atom name we listen to for the blur-behind property protocol.
 static const QByteArray s_blurAtomName = QByteArrayLiteral("_KDE_NET_WM_BLUR_BEHIND_REGION");
@@ -134,7 +170,7 @@ BlurEffect::BlurEffect()
 
     // Onscreen pass: SDF + drift + lens + rim, the user-facing surface
     m_roundedOnscreenPass.shader = ShaderManager::instance()->generateShaderFromFile(
-        ShaderTrait::MapTexture, QStringLiteral(":/effects/liquidglass/shaders/glass.vert"), QStringLiteral(":/effects/liquidglass/shaders/glass.frag"));
+        ShaderTrait::MapTexture, shaderPath(QStringLiteral("glass"), QStringLiteral("vert")), shaderPath(QStringLiteral("glass"), QStringLiteral("frag")));
     if (!m_roundedOnscreenPass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load onscreen pass shader (null)";
         return;
@@ -151,6 +187,7 @@ BlurEffect::BlurEffect()
         m_roundedOnscreenPass.offsetLocation = m_roundedOnscreenPass.shader->uniformLocation("offset");
         m_roundedOnscreenPass.halfpixelLocation = m_roundedOnscreenPass.shader->uniformLocation("halfpixel");
         m_roundedOnscreenPass.boxLocation = m_roundedOnscreenPass.shader->uniformLocation("box");
+        m_roundedOnscreenPass.cornerSquircleLocation = m_roundedOnscreenPass.shader->uniformLocation("cornerSquircle");
         m_roundedOnscreenPass.cornerRadiusLocation = m_roundedOnscreenPass.shader->uniformLocation("cornerRadius");
         m_roundedOnscreenPass.opacityLocation = m_roundedOnscreenPass.shader->uniformLocation("opacity");
         m_roundedOnscreenPass.blurSizeLocation = m_roundedOnscreenPass.shader->uniformLocation("blurSize");
@@ -159,7 +196,13 @@ BlurEffect::BlurEffect()
         m_roundedOnscreenPass.refractionWidthLocation = m_roundedOnscreenPass.shader->uniformLocation("refractionWidth");
         m_roundedOnscreenPass.highlightWidthLocation = m_roundedOnscreenPass.shader->uniformLocation("highlightWidth");
         m_roundedOnscreenPass.highlightStrengthLocation = m_roundedOnscreenPass.shader->uniformLocation("highlightStrength");
-        m_roundedOnscreenPass.blurTypeLocation = m_roundedOnscreenPass.shader->uniformLocation("blurType");
+        m_roundedOnscreenPass.darkGradientOverlayLocation = m_roundedOnscreenPass.shader->uniformLocation("darkGradientOverlay");
+        m_roundedOnscreenPass.materialOpacityLocation = m_roundedOnscreenPass.shader->uniformLocation("materialOpacity");
+        m_roundedOnscreenPass.centerOpacityLocation = m_roundedOnscreenPass.shader->uniformLocation("centerOpacity");
+        m_roundedOnscreenPass.dockSurfaceLocation = m_roundedOnscreenPass.shader->uniformLocation("dockSurface");
+        m_roundedOnscreenPass.backgroundSizeLocation = m_roundedOnscreenPass.shader->uniformLocation("backgroundSize");
+        m_roundedOnscreenPass.gradientTopLocation = m_roundedOnscreenPass.shader->uniformLocation("gradientTop");
+        m_roundedOnscreenPass.gradientBottomLocation = m_roundedOnscreenPass.shader->uniformLocation("gradientBottom");
 
         qCDebug(KWIN_BLUR) << "Onscreen shader uniforms:"
                            << "mvp=" << m_roundedOnscreenPass.mvpMatrixLocation << "color=" << m_roundedOnscreenPass.colorMatrixLocation
@@ -170,7 +213,7 @@ BlurEffect::BlurEffect()
 
     // Dual Kawase downsample pass
     m_downsamplePass.shader = ShaderManager::instance()->generateShaderFromFile(
-        ShaderTrait::MapTexture, QStringLiteral(":/effects/liquidglass/shaders/vertex.vert"), QStringLiteral(":/effects/liquidglass/shaders/downsample.frag"));
+        ShaderTrait::MapTexture, shaderPath(QStringLiteral("vertex"), QStringLiteral("vert")), shaderPath(QStringLiteral("downsample"), QStringLiteral("frag")));
     if (!m_downsamplePass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load downsampling pass shader";
         return;
@@ -182,7 +225,7 @@ BlurEffect::BlurEffect()
 
     // Dual Kawase upsample pass
     m_upsamplePass.shader = ShaderManager::instance()->generateShaderFromFile(
-        ShaderTrait::MapTexture, QStringLiteral(":/effects/liquidglass/shaders/vertex.vert"), QStringLiteral(":/effects/liquidglass/shaders/upsample.frag"));
+        ShaderTrait::MapTexture, shaderPath(QStringLiteral("vertex"), QStringLiteral("vert")), shaderPath(QStringLiteral("upsample"), QStringLiteral("frag")));
     if (!m_upsamplePass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load upsampling pass shader";
         return;
@@ -194,12 +237,17 @@ BlurEffect::BlurEffect()
 
     // Noise pass (grain over the blurred result)
     m_noisePass.shader = ShaderManager::instance()->generateShaderFromFile(
-        ShaderTrait::MapTexture, QStringLiteral(":/effects/liquidglass/shaders/vertex.vert"), QStringLiteral(":/effects/liquidglass/shaders/noise.frag"));
+        ShaderTrait::MapTexture, shaderPath(QStringLiteral("glass"), QStringLiteral("vert")), shaderPath(QStringLiteral("noise"), QStringLiteral("frag")));
     if (!m_noisePass.shader) {
         qCWarning(KWIN_BLUR) << "Failed to load noise pass shader";
         return;
     } else {
         m_noisePass.mvpMatrixLocation = m_noisePass.shader->uniformLocation("modelViewProjectionMatrix");
+        m_noisePass.boxLocation = m_noisePass.shader->uniformLocation("box");
+        m_noisePass.blurSizeLocation = m_noisePass.shader->uniformLocation("blurSize");
+        m_noisePass.cornerRadiusLocation = m_noisePass.shader->uniformLocation("cornerRadius");
+        m_noisePass.cornerSquircleLocation = m_noisePass.shader->uniformLocation("cornerSquircle");
+        m_noisePass.opacityLocation = m_noisePass.shader->uniformLocation("opacity");
         m_noisePass.noiseTextureSizeLocation = m_noisePass.shader->uniformLocation("noiseTextureSize");
     }
 
@@ -358,6 +406,8 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
     // Fractional blur strength: interpolate offset between neighbouring table entries.
     // Strength 0 = no blur (passthrough).
     double blurStrengthD = qBound(0.0, BlurConfig::blurStrength(), (double) blurStrengthValues.size());
+    // Keep Dock samples close together; pyramid levels provide the radius.
+    m_dockOffset = blurStrengthD * 0.14f;
 
     if (blurStrengthD <= 0.0) {
         m_iterationCount = 1;
@@ -384,7 +434,13 @@ void BlurEffect::reconfigure(ReconfigureFlags flags)
     m_refractionWidth = static_cast<float>(BlurConfig::refractionWidth());
     m_highlightWidth = static_cast<float>(BlurConfig::highlightWidth());
     m_highlightStrength = static_cast<float>(BlurConfig::highlightStrength());
-    m_blurType = static_cast<int>(BlurConfig::acrylicGlassType());
+    m_darkGradientOverlay = BlurConfig::darkGradientOverlay();
+    m_materialOpacity = qBound(0.0, BlurConfig::materialOpacity(), 1.0);
+    const auto gradientColor = [](const QColor &color, double opacity) {
+        return QVector4D(color.redF(), color.greenF(), color.blueF(), qBound(0.0, opacity, 1.0));
+    };
+    m_gradientTop = gradientColor(BlurConfig::gradientTopColor(), BlurConfig::gradientTopOpacity());
+    m_gradientBottom = gradientColor(BlurConfig::gradientBottomColor(), BlurConfig::gradientBottomOpacity());
     m_blurDecorations = BlurConfig::blurDecorations();
 
     // Window-class filter (whitelist vs blacklist) — the parser below handles
@@ -447,29 +503,34 @@ void BlurEffect::updateBlurRegion(EffectWindow* w)
     std::optional<qreal> saturation;
     std::optional<qreal> contrast;
 
-    // X11: read the _KDE_NET_WM_BLUR_BEHIND_REGION cardinal array.
-    // Layout is repeating (x, y, w, h) tuples of 32-bit cardinals.
-    // EffectWindow::readProperty() was removed from the Wayland build in
-    // 6.7, so this client-property path only compiles where it still
-    // exists: any pre-6.7 build, or a dedicated X11 (GLASS_X11) target.
-#if KWIN_BUILD_X11 && (!ACRYLIC_GLASS_KWIN_6_7 || defined(GLASS_X11))
-    if (net_wm_blur_region != XCB_ATOM_NONE) {
-        const QByteArray value = w->readProperty(net_wm_blur_region, XCB_ATOM_CARDINAL, 32);
-        Region region;
-
-        if (value.size() > 0 && !(value.size() % (4 * sizeof(uint32_t)))) {
-            const uint32_t* cardinals = reinterpret_cast<const uint32_t*>(value.constData());
-            for (unsigned int i = 0; i < value.size() / sizeof(uint32_t);) {
-                int x = cardinals[i++];
-                int y = cardinals[i++];
-                int w = cardinals[i++];
-                int h = cardinals[i++];
-                region += Xcb::fromXNative(Rect(x, y, w, h)).toRect();
+    // Xwayland still advertises blur through the X11 property on KWin 6.7+,
+    // even though EffectWindow::readProperty was removed from that SDK.
+#if KWIN_BUILD_X11
+    if (net_wm_blur_region != XCB_ATOM_NONE && effects->xcbConnection() && w->windowId()) {
+        // Bound the response and reject malformed/truncated properties instead
+        // of treating them as the empty "blur the entire window" request.
+        const auto cookie = xcb_get_property(effects->xcbConnection(), false,
+            xcb_window_t(w->windowId()), net_wm_blur_region, XCB_ATOM_CARDINAL, 0, 16384);
+        const std::unique_ptr<xcb_get_property_reply_t, decltype(&std::free)> reply(
+            xcb_get_property_reply(effects->xcbConnection(), cookie, nullptr), &std::free);
+        if (reply && reply->type == XCB_ATOM_CARDINAL && reply->format == 32
+            && reply->bytes_after == 0 && reply->value_len % 4 == 0) {
+            Region region;
+            const auto *cardinals = static_cast<const uint32_t *>(xcb_get_property_value(reply.get()));
+            for (uint32_t i = 0; i < reply->value_len; i += 4) {
+                const int x = int32_t(cardinals[i]);
+                const int y = int32_t(cardinals[i + 1]);
+                const uint32_t width = cardinals[i + 2];
+                const uint32_t height = cardinals[i + 3];
+                if (width > INT_MAX || height > INT_MAX
+                    || int64_t(x) + width > INT_MAX || int64_t(y) + height > INT_MAX) {
+                    region = Region();
+                    break;
+                }
+                region += Xcb::fromXNative(Rect(x, y, int(width), int(height))).toRect();
             }
-        }
-
-        if (!value.isNull()) {
-            content = region;
+            // Invalid sizes must not authorize a full-window fallback.
+            if (reply->value_len == 0 || !region.isEmpty()) content = region;
         }
     }
 #endif
@@ -516,7 +577,7 @@ void BlurEffect::updateBlurRegion(EffectWindow* w)
     // own opaque chrome doesn't double-blur).
     if (m_blurDecorations && w->decorationHasAlpha() && decorationSupportsBlurBehind(w)) {
         frame = decorationBlurRegion(w);
-    } else if (m_blurDecorations && !(w->isDock() || w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow())) {
+    } else if (m_blurDecorations && !(w->isDock() || w->isTooltip() || w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow() || w->isAppletPopup())) {
         frame = Rect(w->frameGeometry().translated(-w->x(), -w->y()).toRect());
     }
 
@@ -525,6 +586,16 @@ void BlurEffect::updateBlurRegion(EffectWindow* w)
         BlurEffectData& data = m_windows[w];
         data.content = content;
         data.frame = frame;
+        data.clientShape.reset();
+        if (!w->decoration() && content.has_value() && !frame.has_value()
+            && (w->isDock() || w->isTooltip() || w->isMenu() || w->isDropdownMenu()
+                || w->isPopupMenu() || w->isAppletPopup() || w->isPopupWindow())) {
+            QRegion clientRegion;
+            for (const Rect &rect : content->rects()) {
+                clientRegion += QRect(rect);
+            }
+            data.clientShape = clientBlurShape(clientRegion & w->contentsRect().toRect());
+        }
         data.colorMatrix = colorTransformMatrix(saturation.value_or(1.0), contrast.value_or(1.0), 1.0);
         data.windowEffect = ItemEffect(w->windowItem());
     } else {
@@ -713,19 +784,24 @@ Region BlurEffect::blurRegion(EffectWindow* w) const
     if (auto it = m_windows.find(w); it != m_windows.end()) {
         const std::optional<Region>& content = it->second.content;
         const std::optional<Region>& frame = it->second.frame;
+        const bool clientPopup = !w->decoration() && (w->isDock() || w->isTooltip()
+            || w->isMenu() || w->isDropdownMenu() || w->isPopupMenu()
+            || w->isAppletPopup() || w->isPopupWindow());
 
         if (content.has_value()) {
             if (content->isEmpty()) {
                 // Empty optional → "blur everything inside the content rect".
                 region = Rect(w->contentsRect().toRect());
-            } else {
+            } else if (w->decoration()) {
                 region = content->translated(w->contentsRect().topLeft().toPoint()) & w->contentsRect().toRect();
+            } else {
+                region = *content & w->contentsRect().toRect();
             }
 
-            if (frame.has_value()) {
+            if (frame.has_value() && !clientPopup) {
                 region += frame.value();
             }
-        } else if (frame.has_value()) {
+        } else if (frame.has_value() && !clientPopup) {
             region = frame.value();
         }
     }
@@ -751,6 +827,16 @@ void BlurEffect::prePaintScreen(ScreenPrePaintData& data ACRYLIC_GLASS_PRESENT_T
 /// (= skip) the background behind our blur area as a perf optimisation.
 void BlurEffect::prePaintWindow(RenderView* view, EffectWindow* w, WindowPrePaintData& data ACRYLIC_GLASS_PRESENT_TIME_PARAM)
 {
+    // The Plasma shell role may arrive after the first blur region. KWin
+    // exposes no window-type change signal; discard an earlier implicit
+    // rectangular frame as soon as the window becomes an applet popup.
+    if (!w->decoration() && (w->isDock() || w->isTooltip() || w->isMenu()
+        || w->isDropdownMenu() || w->isPopupMenu() || w->isAppletPopup() || w->isPopupWindow())) {
+        const auto it = m_windows.find(w);
+        if (it != m_windows.end() && it->second.frame.has_value()) {
+            updateBlurRegion(w);
+        }
+    }
     effects->prePaintWindow(view, w, data ACRYLIC_GLASS_PRESENT_TIME_ARG);
 
 #if ACRYLIC_GLASS_KWIN_6_7
@@ -889,12 +975,16 @@ bool BlurEffect::shouldBlur(const EffectWindow* w, int mask, const WindowPaintDa
 /// Delegate to ``blur()`` (which handles its own shouldBlur gate
 /// internally), then defer to KWin's default to draw the actual window
 /// content on top of the blurred background.
-ACRYLIC_GLASS_DRAW_RESULT BlurEffect::drawWindow(
+AcrylicGlassDrawWindowResult BlurEffect::drawWindow(
     const RenderTarget& renderTarget, const RenderViewport& viewport, EffectWindow* w, int mask, const Region& deviceRegion, WindowPaintData& data)
 {
     blur(renderTarget, viewport, w, mask, deviceRegion, data);
 
-    ACRYLIC_GLASS_RETURN_DRAW effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+#if ACRYLIC_GLASS_KWIN_6_8
+    return effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+#else
+    effects->drawWindow(renderTarget, viewport, w, mask, deviceRegion, data);
+#endif
 }
 
 // Noise grain texture
@@ -971,6 +1061,14 @@ void BlurEffect::blur(
         return;
     }
 
+    // A single downsample with widely spaced finish taps splits backdrop
+    // edges into copies. Reconstruct a compact pyramid instead, and avoid
+    // leaking a sharp image through the centre of the blurred material.
+    const bool dockSurface = w->isDock();
+    const float centerOpacity = dockSurface ? 0.98f : 1.0f;
+    const size_t iterationCount = dockSurface ? std::min(size_t(3), m_iterationCount) : m_iterationCount;
+    const float blurOffset = dockSurface ? m_dockOffset : m_offset;
+
     // 2. Effective blur shape
     // If the window is transformed (scaled / translated by an effect such
     // as overview), the shape has to follow.
@@ -993,8 +1091,8 @@ void BlurEffect::blur(
     }
 
     const QRect backgroundRect = blurShape.boundingRect();
-    const QRect scaledBackgroundRect = snapToPixelGrid(scaledRect(backgroundRect, viewport.scale()));
-    const QRect deviceBackgroundRect = snapToPixelGrid(viewport.mapToDeviceCoordinates(backgroundRect));
+    const QRect scaledBackgroundRect = agSnapToPixelGrid(scaledRect(backgroundRect, viewport.scale()));
+    const QRect deviceBackgroundRect = agSnapToPixelGrid(viewport.mapToDeviceCoordinates(backgroundRect));
     const auto opacity = data.opacity();
 
     // Intersect the shape with the deviceRegion clip — empty after the
@@ -1041,13 +1139,13 @@ void BlurEffect::blur(
     //
     // The downstream pipeline (offscreen geometry, projection matrices,
     // blit destination) all switches to scaledBackgroundRect to match.
-    if (renderInfo.framebuffers.size() != (m_iterationCount + 1) || renderInfo.textures[0]->size() != scaledBackgroundRect.size()
+    if (renderInfo.framebuffers.size() != (iterationCount + 1) || renderInfo.textures[0]->size() != scaledBackgroundRect.size()
         || renderInfo.textures[0]->internalFormat() != textureFormat) {
         renderInfo.framebuffers.clear();
         renderInfo.textures.clear();
 
         glClearColor(0, 0, 0, 0);
-        for (size_t i = 0; i <= m_iterationCount; ++i) {
+        for (size_t i = 0; i <= iterationCount; ++i) {
             // Ensure the texture is at least 1×1 — at high iteration counts (level 5 = /32)
             // a small window could produce a zero-size texture and crash the driver.
             QSize texSize = scaledBackgroundRect.size() / (1 << i);
@@ -1080,7 +1178,7 @@ void BlurEffect::blur(
     // so map dirtyRect through viewport.scale() before translating.
     const Region dirtyRegion = viewport.mapFromDeviceCoordinatesContained(deviceRegion) & backgroundRect;
     for (const Rect& dirtyRect : dirtyRegion.rects()) {
-        const QRect deviceDirtyRect = snapToPixelGrid(scaledRect(QRectF(dirtyRect), viewport.scale()));
+        const QRect deviceDirtyRect = agSnapToPixelGrid(scaledRect(QRectF(dirtyRect), viewport.scale()));
         renderInfo.framebuffers[0]->blitFromRenderTarget(renderTarget, viewport, dirtyRect, deviceDirtyRect.translated(-scaledBackgroundRect.topLeft()));
     }
 
@@ -1195,7 +1293,10 @@ void BlurEffect::blur(
     // 6. Dual Kawase loop
     // At zero offset the final onscreen pass reads from framebuffers[0] (the
     // unblurred original) directly, so the Kawase chain is wasted GPU work.
-    if (m_offset > 0.0f) {
+    if (blurOffset > 0.0f) {
+        // Intermediate passes replace their target; inherited blending
+        // would accumulate stale translucent pixels on subsequent frames.
+        glDisable(GL_BLEND);
         // The downsample pass of the dual Kawase algorithm: the background will be scaled down 50% every iteration.
         {
             ShaderManager::instance()->pushShader(m_downsamplePass.shader.get());
@@ -1210,7 +1311,7 @@ void BlurEffect::blur(
             // at logical size, so without this multiplier the same
             // BlurStrength produces a tighter blur on HiDPI/fractional
             // displays.
-            m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, float(m_offset * viewport.scale()));
+            m_downsamplePass.shader->setUniform(m_downsamplePass.offsetLocation, float(blurOffset * viewport.scale()));
 
             for (size_t i = 1; i < renderInfo.framebuffers.size(); ++i) {
                 const auto& read = renderInfo.framebuffers[i - 1];
@@ -1239,7 +1340,7 @@ void BlurEffect::blur(
             // Same scale compensation as the downsample pass — keeps the
             // upsample tap spacing consistent with the new device-px
             // framebuffer dimensions.
-            m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, float(m_offset * viewport.scale()));
+            m_upsamplePass.shader->setUniform(m_upsamplePass.offsetLocation, float(blurOffset * viewport.scale()));
 
             for (size_t i = renderInfo.framebuffers.size() - 1; i > 1; --i) {
                 GLFramebuffer::popFramebuffer();
@@ -1287,7 +1388,7 @@ void BlurEffect::blur(
         topCornerRadius = BlurConfig::dockCornerRadius();
         bottomCornerRadius = BlurConfig::dockCornerRadius();
 
-    } else if (w->isTooltip() || w->isPopupWindow() || w->isMenu() || w->isDropdownMenu() || w->isPopupMenu()) {
+    } else if (w->isTooltip() || w->isPopupWindow() || w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isAppletPopup()) {
         topCornerRadius = BlurConfig::popupCornerRadius();
         bottomCornerRadius = BlurConfig::popupCornerRadius();
 
@@ -1306,10 +1407,31 @@ void BlurEffect::blur(
         }
     }
 
+    QRectF surfaceRect = w->frameGeometry();
+    if (blurInfo.clientShape.has_value()) {
+        topCornerRadius = bottomCornerRadius = blurInfo.clientShape->cornerRadius();
+        surfaceRect = blurInfo.clientShape->surfaceRect().translated(w->pos());
+        cornerRadius = BorderRadius(topCornerRadius, topCornerRadius,
+                                    bottomCornerRadius, bottomCornerRadius);
+    }
+
+    // ShapeCorners publishes its animated geometry during prePaintWindow.
+    // Follow the actual cutout, including inactive/maximized/excluded states,
+    // without changing either effect's saved preferences (#89).
+    float cornerSquircle = 0.0f;
+    const auto shape = w->property("_mttkde_corner_shape_v1").toList();
+    if (shape.size() == 2) {
+        surfaceRect = w->frameGeometry();
+        topCornerRadius = bottomCornerRadius = std::max(0.0f, shape[0].toFloat());
+        cornerSquircle = std::clamp(shape[1].toFloat(), 0.0f, 1.0f);
+        cornerRadius = BorderRadius(topCornerRadius, topCornerRadius,
+                                    bottomCornerRadius, bottomCornerRadius);
+    }
+
     // Clamp the radius for narrow / short windows so the SDF doesn't
     // wrap around onto itself when r > half-dimension.
     if (topCornerRadius > 0 || bottomCornerRadius > 0) {
-        const QRectF frame = w->frameGeometry();
+        const QRectF frame = surfaceRect;
         const float winWidth = frame.width();
         const float winHeight = frame.height();
         bool isOverRounded = (topCornerRadius + bottomCornerRadius) > winHeight || (topCornerRadius * 2) > winWidth;
@@ -1335,27 +1457,27 @@ void BlurEffect::blur(
 
     // Balance the final downsample push from the Kawase loop above. Skipped
     // alongside it when offset=0 so the framebuffer stack stays balanced.
-    if (m_offset > 0.0f) {
+    if (blurOffset > 0.0f) {
         GLFramebuffer::popFramebuffer();
     }
 
     // framebuffers[0] is the original unblurred background capture (full res).
     // framebuffers[1] is the Kawase-blurred result (half res).
     // At offset 0 (no blur) read the full-res original to avoid downscaling artifacts.
-    const auto& read = (m_offset > 0.0f && renderInfo.framebuffers.size() > 1) ? renderInfo.framebuffers[1] : renderInfo.framebuffers[0];
+    const auto& read = (blurOffset > 0.0f && renderInfo.framebuffers.size() > 1) ? renderInfo.framebuffers[1] : renderInfo.framebuffers[0];
 
     const QVector2D halfpixel(0.5 / read->colorAttachment()->width(), 0.5 / read->colorAttachment()->height());
 
     const QRectF transformedRect = QRectF {
-        w->frameGeometry().x() + data.xTranslation(),
-        w->frameGeometry().y() + data.yTranslation(),
-        w->frameGeometry().width() * data.xScale(),
-        w->frameGeometry().height() * data.yScale(),
+        w->x() + (surfaceRect.x() - w->x()) * data.xScale() + data.xTranslation(),
+        w->y() + (surfaceRect.y() - w->y()) * data.yScale() + data.yTranslation(),
+        surfaceRect.width() * data.xScale(),
+        surfaceRect.height() * data.yScale(),
     };
     // Floor to integer device pixels so the SDF rounded corners are always
     // pixel-aligned — prevents subpixel border artifacts that shift with
     // window position.
-    const QRectF nativeBoxF = snapToPixelGridF(scaledRect(transformedRect, viewport.scale())).translated(-scaledBackgroundRect.topLeft());
+    const QRectF nativeBoxF = agSnapToPixelGridF(scaledRect(transformedRect, viewport.scale())).translated(-scaledBackgroundRect.topLeft());
     const QRectF nativeBox(std::floor(nativeBoxF.x()), std::floor(nativeBoxF.y()), std::floor(nativeBoxF.width()), std::floor(nativeBoxF.height()));
     const BorderRadius nativeCornerRadius = cornerRadius.scaled(viewport.scale()).rounded();
 
@@ -1363,23 +1485,34 @@ void BlurEffect::blur(
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.colorMatrixLocation, colorMatrix);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.halfpixelLocation, halfpixel);
 
-    // Same scale compensation as the Kawase passes — the onscreen blur
-    // kernel (Gaussian/Box/Lens) uses offset * 3 * texel as the tap
-    // radius, and texel = 1/device_width, so without scale the kernel
-    // tightens proportionally to viewport.scale() on HiDPI.
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.offsetLocation, float(m_offset * viewport.scale()));
+    // The Gaussian finish is a fixed reconstruction filter in source texels.
+    // Scale compensation belongs to the Kawase passes; offset gates bypass.
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.offsetLocation, float(blurOffset * viewport.scale()));
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.boxLocation,
         QVector4D(nativeBox.x() + nativeBox.width() * 0.5, nativeBox.y() + nativeBox.height() * 0.5, nativeBox.width() * 0.5, nativeBox.height() * 0.5));
 
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.cornerSquircleLocation, cornerSquircle);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.cornerRadiusLocation, nativeCornerRadius.toVector());
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.opacityLocation, modulation);
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.blurSizeLocation, QVector2D(nativeBox.width(), nativeBox.height()));
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rgbDriftStrengthLocation, frostedBar ? 0.0f : m_rgbDriftStrength);
+    // frostedBar (the top menu bar, see above) keeps plain frosted blur: no
+    // RGB drift, lens or edge highlight on top of upstream's dock treatment.
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.rgbDriftStrengthLocation,
+        frostedBar ? 0.0f : float(m_rgbDriftStrength * viewport.scale() * (dockSurface ? 0.24f : 1.0f)));
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.magnifyGlassStrengthLocation, frostedBar ? 0.0f : m_magnifyGlassStrength);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.refractionWidthLocation, m_refractionWidth);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightWidthLocation, m_highlightWidth);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.refractionWidthLocation, float(m_refractionWidth * viewport.scale()));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightWidthLocation, float(m_highlightWidth * viewport.scale()));
     m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.highlightStrengthLocation, frostedBar ? 0.0f : m_highlightStrength);
-    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.blurTypeLocation, m_blurType);
+    // Panels and the Dock retain untinted glass under every material.
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.darkGradientOverlayLocation,
+        int(m_darkGradientOverlay && !w->isDock()));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.materialOpacityLocation, m_materialOpacity);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.centerOpacityLocation, centerOpacity);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.dockSurfaceLocation, int(dockSurface));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.backgroundSizeLocation,
+        QVector2D(scaledBackgroundRect.width(), scaledBackgroundRect.height()));
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.gradientTopLocation, m_gradientTop);
+    m_roundedOnscreenPass.shader->setUniform(m_roundedOnscreenPass.gradientBottomLocation, m_gradientBottom);
 
     read->colorAttachment()->bind();
 
@@ -1398,11 +1531,7 @@ void BlurEffect::blur(
         // that show up in smooth gradients after heavy blur.
 
         glEnable(GL_BLEND);
-        if (opacity < 1.0) {
-            glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
-        } else {
-            glBlendFunc(GL_ONE, GL_ONE);
-        }
+        glBlendFunc(GL_ONE, GL_ONE);
 
         if (GLTexture* noiseTexture = ensureNoiseTexture()) {
             ShaderManager::instance()->pushShader(m_noisePass.shader.get());
@@ -1413,6 +1542,12 @@ void BlurEffect::blur(
             m_noisePass.shader->setUniform(m_noisePass.mvpMatrixLocation, projectionMatrix);
             m_noisePass.shader->setUniform(m_noisePass.noiseTextureSizeLocation, QVector2D(noiseTexture->width(), noiseTexture->height()));
 
+            m_noisePass.shader->setUniform(m_noisePass.boxLocation, QVector4D(nativeBox.center().x(), nativeBox.center().y(), nativeBox.width() * 0.5, nativeBox.height() * 0.5));
+            m_noisePass.shader->setUniform(m_noisePass.blurSizeLocation, QVector2D(nativeBox.width(), nativeBox.height()));
+            m_noisePass.shader->setUniform(m_noisePass.cornerRadiusLocation, nativeCornerRadius.toVector());
+            m_noisePass.shader->setUniform(m_noisePass.cornerSquircleLocation, cornerSquircle);
+            m_noisePass.shader->setUniform(m_noisePass.opacityLocation,
+                modulation * m_materialOpacity * centerOpacity * (dockSurface ? 0.25f : 1.0f));
             noiseTexture->bind();
 
             vbo->draw(GL_TRIANGLES, 6, vertexCount);

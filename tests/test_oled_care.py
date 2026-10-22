@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 
@@ -83,6 +84,26 @@ def test_shift_script_does_not_mutate_an_unjournaled_or_rebased_panel():
     assert "if (!item.known || !item.matched) continue" in script
     assert "normalize ? 0 : nextH" in script
     assert "normalize ? 0 : nextOff" in script
+
+
+def test_shift_reply_parses_when_plasma_concatenates_print_calls():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required for Plasma script execution")
+    base = {"5": {"offset": 0, "height": 32}}
+    for known in (False, True):
+        script = """
+let reply = '';
+function print(value) { reply += String(value); }
+function panels() { return [{id: 5, offset: 0, height: 32, lengthMode: 'fill'}]; }
+""" + oled_care.build_shift_script(base if known else {}, 0, 0, 2, 2)
+        script += "\nprocess.stdout.write(reply);"
+        result = subprocess.run(
+            [node, "-e", script], capture_output=True, text=True,
+            check=True, timeout=10,
+        )
+        assert oled_care._parse_panel_map(result.stdout) == base
+        assert oled_care._shift_was_normalized(result.stdout) is (not known)
 
 
 def test_restore_script_only_undoes_our_delta():
@@ -521,7 +542,7 @@ def test_restore_waits_for_inflight_shift_and_consumes_its_state(
 
     def evaluate(script):
         scripts.append(script)
-        if 'print(JSON.stringify(out) + "\\n")' in script:
+        if "print(JSON.stringify(out)" in script:
             entered.set()
             assert release.wait(2)
             return reply
@@ -891,7 +912,8 @@ def test_step_install_enabled_copies_and_enables(tmp_path, monkeypatch):
     step.install()
 
     assert step.BIN_DEST.is_file()
-    assert step.BIN_DEST.read_bytes() == step.PY_SRC.read_bytes()
+    assert step.BIN_DEST.read_text() == step.standalone_source(step.PY_SRC.read_text())
+    assert step._helper_is_current()
     assert list(step.BIN_DEST.parent.glob(f".{step.BIN_DEST.name}.*.tmp")) == []
     assert not oled_care._disabled_file().exists()
     assert step.BIN_DEST.stat().st_mode & 0o111
@@ -1008,7 +1030,7 @@ def test_step_uninstall_retains_recovery_when_panels_cannot_restore(
     # The schedule is gone and the replacement obeys the tombstone, so keep
     # the recovery command available until geometry can actually be restored.
     assert step.BIN_DEST.is_file()
-    assert step.BIN_DEST.read_bytes() == step.PY_SRC.read_bytes()
+    assert step.BIN_DEST.read_text() == step.standalone_source(step.PY_SRC.read_text())
     assert state_file.is_file()
     assert not any((step.SVC_DIR / unit).exists() for unit in step.UNITS)
     assert any("disable" in " ".join(call) for call in calls)
@@ -1457,3 +1479,30 @@ def test_cli_export_env_publishes_one_shot_update_actions(monkeypatch):
                     "_reset_wallpapers": True})
     assert os.environ["MTTKDE_EXISTING_INSTALL"] == "true"
     assert os.environ["MTTKDE_RESET_WALLPAPERS"] == "true"
+
+
+def test_scheduled_job_prefers_plasma_bus_over_runtime_socket(tmp_path, monkeypatch):
+    import oled_care as target
+    import socket
+    monkeypatch.setattr(os, 'environ', {'HOME': str(tmp_path), 'XDG_RUNTIME_DIR': str(tmp_path)})
+    proc = tmp_path / 'proc'
+    process = proc / '123'
+    process.mkdir(parents=True)
+    (process / 'comm').write_text('plasmashell\n')
+    (process / 'environ').write_bytes(b'DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/plasma-session\0WAYLAND_DISPLAY=wayland-1\0')
+    monkeypatch.setattr(target, '_PROC_ROOT', proc)
+    with socket.socket(socket.AF_UNIX) as bus:
+        bus.bind(str(tmp_path / 'bus'))
+        target._sync_session_env()
+    assert os.environ['DBUS_SESSION_BUS_ADDRESS'] == 'unix:path=/tmp/plasma-session'
+    assert os.environ['WAYLAND_DISPLAY'] == 'wayland-1'
+
+
+def test_qt_child_gets_matching_ids_during_installer_restore(monkeypatch):
+    monkeypatch.setattr(oled_care.os, 'getuid', lambda: 0)
+    monkeypatch.setattr(oled_care.os, 'geteuid', lambda: 1000)
+    monkeypatch.setattr(oled_care.os, 'getegid', lambda: 1000)
+    calls = []
+    monkeypatch.setattr(oled_care.subprocess, 'run', lambda *a, **k: calls.append(k))
+    oled_care._run_qdbus(['qdbus6'], check=False)
+    assert calls == [{'check': False, 'user': 1000, 'group': 1000}]

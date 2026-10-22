@@ -88,7 +88,9 @@ if(GLASS_X11)
     )
     if (${KWinX11_FOUND})
         find_package(KWinX11DBusInterface CONFIG REQUIRED)
-        set(KWin_VERSION ${KWinX11_VERSION})
+        if(NOT GLASS_WAYLAND)
+            set(KWin_VERSION ${KWinX11_VERSION})
+        endif()
     else()
         set(GLASS_X11 OFF)
     endif()
@@ -119,6 +121,10 @@ endif()
 # the flag is evaluated per backend below.
 set(GLASS_KWIN_67_WAYLAND OFF)
 set(GLASS_KWIN_67_X11 OFF)
+# 6.8 (6.7.90 beta onwards) made Effect::drawWindow() return bool; GLASS_KWIN_68
+# switches the override signature in kwin_version_compat.h.
+set(GLASS_KWIN_68_WAYLAND OFF)
+set(GLASS_KWIN_68_X11 OFF)
 # Nest the version test so the *_VERSION variable is only dereferenced
 # when its backend is actually enabled (and thus set). CMake's `AND`
 # does not short-circuit at parse time, so a single combined condition
@@ -128,29 +134,19 @@ if(GLASS_WAYLAND)
     if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.7)
         set(GLASS_KWIN_67_WAYLAND ON)
     endif()
+    if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.7.90)
+        set(GLASS_KWIN_68_WAYLAND ON)
+    endif()
 endif()
 if(GLASS_X11)
     if(${KWinX11_VERSION} VERSION_GREATER_EQUAL 6.7)
         set(GLASS_KWIN_67_X11 ON)
     endif()
-endif()
-# KWin 6.8 removed snapToPixelGrid()/snapToPixelGridF() from core/pixelgrid.h;
-# kwin_version_compat.h re-provides them when GLASS_KWIN_68 is set. 6.7.80
-# is the 6.8 development floor, the same threshold the Rounded Corners step
-# uses for that cycle's drawWindow API change.
-set(GLASS_KWIN_68_WAYLAND OFF)
-set(GLASS_KWIN_68_X11 OFF)
-if(GLASS_WAYLAND)
-    if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.7.80)
-        set(GLASS_KWIN_68_WAYLAND ON)
-    endif()
-endif()
-if(GLASS_X11)
-    if(${KWinX11_VERSION} VERSION_GREATER_EQUAL 6.7.80)
+    if(${KWinX11_VERSION} VERSION_GREATER_EQUAL 6.7.90)
         set(GLASS_KWIN_68_X11 ON)
     endif()
 endif()
-message(STATUS "Acrylic Glass: KWin ${KWin_VERSION} (6.7 ABI: Wayland=${GLASS_KWIN_67_WAYLAND} X11=${GLASS_KWIN_67_X11}; 6.8 API: Wayland=${GLASS_KWIN_68_WAYLAND} X11=${GLASS_KWIN_68_X11})")
+message(STATUS "Acrylic Glass: KWin ${KWin_VERSION} (6.7 ABI: Wayland=${GLASS_KWIN_67_WAYLAND} X11=${GLASS_KWIN_67_X11}; 6.8 ABI: Wayland=${GLASS_KWIN_68_WAYLAND} X11=${GLASS_KWIN_68_X11})")
 
 find_package(KDecoration3 REQUIRED)
 

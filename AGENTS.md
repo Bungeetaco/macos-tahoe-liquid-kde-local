@@ -1,5 +1,14 @@
 # AGENTS.md
 
+## #1 — Self-explanatory code
+
+Do not explain what a terminal command does when it is already obvious
+(for example, `npm install`). Add explanations only when needed or requested.
+
+Match the user's language in replies and avoid mixing English and Spanish
+prose. Keep commands, code identifiers, file paths and product names unchanged.
+Keep this document in English.
+
 This file is the authoritative reference for working on
 **macos-tahoe-liquid-kde**. Mirrors at `CLAUDE.md`, `CODEX.md`, and
 `GEMINI.md` point back here so each agent finds the same content under
@@ -18,25 +27,50 @@ Aurorae window decorations, Plasma + Kvantum + GTK + icon themes,
 Acrylic Glass and KDE Rounded Corners KWin effects, light/dark global theme with timed
 switching, wallpapers, fonts, cursors, and a Plymouth boot splash.
 
-**Target platforms.** KDE Plasma 6.6+ distros on either systemd or
-OpenRC. The init system is a supported *dimension*, not a distro
-boundary — the two scheduled features (OLED care, timed theme switch)
+**Target platforms.** KDE Plasma 6.6, 6.7 and 6.8 on either systemd or
+OpenRC. Plasma 6.8 compatibility is included from v0.54.1; 6.6 remains the
+minimum supported version. Build compiled components against the host SDK.
+The init system is a supported *dimension*, not a distro boundary — the two scheduled features (OLED care, timed theme switch)
 install a systemd user timer under systemd and a per-user `crontab`
 line under OpenRC, chosen by `init_system()` in the distro layer.
-OpenRC is supported generically across distros; it is verified by hand
-in a Gentoo OpenRC VM (`./vm`), not in the container matrix. The
+OpenRC scheduling remains available generically; Gentoo support was retired in
+v0.54.7 and its VM/SDK workflows have been removed. The
 Artix package mapping uses the Arch family even when `ID_LIKE` is absent;
-Artix OpenRC remains testing and is not part of the container matrix. The
+Artix OpenRC has live VM qualification and is not part of the container matrix. The
 container matrix covers Arch, CachyOS, Manjaro, EndeavourOS, Garuda,
-Gentoo, Fedora, Nobara, openSUSE Tumbleweed, and KDE neon on their default
-(systemd) profiles; of these only **Arch and CachyOS are marked
-*tested* in the README — every other distro is *testing* / work in
-progress**. Immutable rpm-ostree distros
+Fedora, Nobara, openSUSE Tumbleweed, Debian testing, and KDE neon on their default
+(systemd) profiles. All 11 README distributions have live VM qualification,
+including Firefox and Nautilus light/dark checks, live switching, native
+builds, reboot and uninstall. Reviewed 4K screenshots and configuration-specific
+results are in `tests/vm/PROOF.md`; README badges link to each distro section.
+Container checks alone do not establish live desktop compatibility. Immutable rpm-ostree distros
 (Silverblue, Kinoite) are explicitly out of scope: the installer
 writes into `/usr/lib*` and `/usr/share`, which are read-only on those
 systems and need either an rpm/Flatpak-extension wrapper or an
 rpm-ostree layering path that this project does not maintain. There is
 no non-KDE path.
+
+Debian testing and sid are supported with Plasma 6.6 or newer and matching
+host development packages. Debian 13's stock Plasma 6.3 is below the minimum.
+Never add testing/unstable APT sources or upgrade the distribution automatically.
+`Dockerfile.debian` defaults to testing; `DEBIAN_SUITE=sid-slim` checks sid.
+`./vm debian` boots the official Forky generic cloud image, verified against
+Debian's SHA512SUMS, on SSH port 2232. The provisioner installs a normal KDE
+desktop and leaves build dependency resolution to the installer. Keep the host
+9p mount read-only and run the GUI/CLI from the writable guest copy. VM SSH
+forwards bind to loopback because the disposable guests use known passwords.
+Debian Forky has live VM qualification with Firefox/Nautilus light and dark
+checks, reboot and uninstall. Evidence is in `tests/vm/PROOF.md`.
+
+`./vm kubuntu` adds a pending-qualification regression target using the official
+Kubuntu 26.04.1 LTS ISO, pinned by SHA-256, on loopback SSH port 2234. Preserve
+its native LTS repositories and Plasma stack. Qualification verifies Ubuntu
+26.04 plus the installed Kubuntu desktop and requires all eight native launcher
+cases after install and reboot, without skips. Do not advertise full live
+compatibility until its complete lifecycle and screenshots are reviewed.
+The launcher's search `PopupPlasmaWindow` must not assign
+`hideOnWindowDeactivate`: that property was added in Plasma 6.7 and defaults
+to false. The launcher's shared focus group owns dismissal on 6.6 through 6.8.
 
 **Distribution target:** GitHub releases + AUR.
 **License:** GPL-3.0 for the work as a whole — the bundled Acrylic
@@ -71,6 +105,11 @@ release is downloaded, checksum-verified, and built best-effort.
 - No external author references in metadata, configs, or QML headers
   — the user maintains attribution separately.
 - Mirror files keep source URLs (functional, not attribution).
+- Preserve existing copyright, license, and attribution notices, including
+  upstream notices; the branding convention never authorizes removing them.
+  Follow `NOTICE`, `LICENSING.md`, and `THIRD_PARTY_NOTICES.md`.
+  Keep the standard GPL text intact and do not add copying, rebranding, or
+  commercial-use bans. Do not claim third-party marks or artwork as project-owned.
 - README **Credits** section is managed manually by the user.
 - Do NOT add "fork of X" or "based on Y" to README descriptions —
   use "inspired by" wording.
@@ -117,13 +156,20 @@ Store, Force Quit, Sleep, Restart, Shut Down, Lock Screen, Log Out.
 
 ## UI/UX Conventions
 
-- Menu plasmoid dropdown items use icons (matches the macOS Tahoe
-  Apple menu).
+- System menu icons appear only beside About This Computer, System Settings
+  and App Store, matching the Golden Gate reference. Keep the remaining
+  actions icon-free and omit their reserved icon column; preserve the
+  surrounding menu margins and row spacing.
 - Hover tiles: glass effect (semi-transparent fill, 0.5px micro
   border, 22px radius) — not outlined borders.
+- Native menu selection rounding uses Kvantum `expand-menuitem-normal` tiles
+  and `frame.expansion=12`. Keep the 3px layout frame, text margins, row
+  heights, icon sizes and separators unchanged; frame expansion affects
+  painting only. The system menu adds 65 logical pixels to its natural width.
 - System font always — never hardcode font names or sizes.
 - Popup plasmoids are fixed-size, not resizable.
-- Top panel is applets-only floating (not full-floating).
+- Top panel is applets-only floating (not full-floating). Keep the menu bar
+  backgroundless, including behind its individual applets.
 - The bottom Dock uses `autohide` in all three bundled layouts (issue #87).
   Reinstall rebuilds the Dock with this mode while preserving pinned apps;
   the scripting API persists visibility, so no extra config patch is needed.
@@ -143,7 +189,7 @@ Store, Force Quit, Sleep, Restart, Shut Down, Lock Screen, Log Out.
 | `src/scripts/`                | Installer Python. **Flat layout — no `installer/` subdir.** |
 | `src/scripts/cli.py`          | Entry point. Parses flags, runs preflight, dispatches steps. |
 | `src/scripts/install_tui.py`  | Curses selection wizard + live progress screen for bare `sudo ./install` / `sudo ./uninstall` TTY runs. Stdlib only (guarded import — openSUSE splits python3-curses); any failure falls back to the classic flow in `cli.py`. The progress screen runs the install body on a worker thread, redirects stdout/stderr to `/tmp/mttkde-install.log`, and polls its invocation's private progress file. Graphical runs add a separate private cancellation token and same-user supervisor around privilege escalation. |
-| `src/scripts/localization.py` | Dependency-free English/Spanish/Simplified-Chinese strings shared by the GUI and TUI, with system-locale detection and the persisted selector at `~/.config/mac-tahoe-liquid-kde/language.json`. English source text is the fallback. Plasma widgets use their native KDE `i18n()` catalogs under each plasmoid instead. |
+| `src/scripts/localization.py` | Dependency-free English/Spanish/Simplified-Chinese/Brazilian-Portuguese/German strings shared by the GUI and TUI, with system-locale detection and the persisted selector at `~/.config/mac-tahoe-liquid-kde/language.json`. English source text is the fallback. Plasma widgets use their native KDE `i18n()` catalogs under each plasmoid instead. |
 | `src/scripts/preflight.py`    | 9-check fail-fast probe (sudo, paths, Qt6, Plasma, kwriteconfig6, DBus, kded6, disk, plasmoid IDs). |
 | `src/scripts/distro.py`       | The ONLY module that knows per-distro paths and package manager commands. |
 | `src/scripts/paths.py`        | Repo-relative paths only. Never shells out, never reads /etc/os-release. |
@@ -198,6 +244,9 @@ doesn't walk `~/.local/lib/qt6` in a default Plasma session.
 - After the euid check passes, the CLI drops effective UID to
   `SUDO_USER` via `os.setegid(SUDO_GID); os.seteuid(SUDO_UID)`. Files
   written from then on land with normal user ownership.
+  First call `os.initgroups(SUDO_USER, SUDO_GID)` while privileged so
+  children inherit the user's supplementary groups, including the
+  `cron` membership, instead of retaining sudo's root groups.
 - The `sudo_install_file` / `sudo_install_tree` / `sudo_remove`
   helpers in `steps/_helpers.py` re-elevate via the `_as_root()`
   context manager (`seteuid(0)`) for the one operation that needs
@@ -233,6 +282,16 @@ overwrite existing values on reinstall: this preserves custom tuning and the
 corner-artifact workaround from issue #89. An empty value or failed read does
 not authorize a default write. Retired Menu/Dialog/Tooltip/Bottom radius keys
 are no longer written; the current renderer uses the three supported controls.
+At render time, patched Rounded Corners publishes its animated logical radius
+and squircle blend on the EffectWindow property `_mttkde_corner_shape_v1`.
+Acrylic Glass uses this per-frame shape for glass and grain only while present;
+never synchronize the stored settings. Clear the property on exclusion and
+unload. Mask geometry uses frame-local vertex coordinates, not background
+texture UVs, and glass output must be premultiplied for `GL_ONE` blending.
+Rounded Corners must reject desktop surfaces before management/redirection and
+in `hasEffect()`, even when explicitly included. Only `drawWindow()` may start
+redirection after eligibility checks; widget configuration dialogs remain eligible.
+
 VirtualBox VM surfaces (`VirtualBoxVM`, class or resource name, ignoring case)
 are excluded directly in Acrylic Glass's render gate, before either match-list
 mode, so existing installs and custom filters cannot fill seamless cutouts with
@@ -279,12 +338,12 @@ install`, or probe for systemd/OpenRC themselves — call
 
 | Function                              | Returns |
 | ------------------------------------- | ------- |
-| `current_distro()`                    | Lowercase `/etc/os-release` ID (`arch`, `cachyos`, `gentoo`, `fedora`, `opensuse-tumbleweed`, ...). |
+| `current_distro()`                    | Lowercase `/etc/os-release` ID (`arch`, `cachyos`, `fedora`, `opensuse-tumbleweed`, ...). |
 | `distro_id_like()`                    | ID_LIKE chain so downstream distros (Nobara → fedora, Garuda → arch) inherit the parent's package map. |
 | `init_system()`                       | `"systemd"` when `/run/systemd/system` is present, else `"openrc"`. The ONLY sanctioned init probe — the scheduled-feature steps branch on it to pick a systemd user timer vs. a per-user crontab line. |
 | `user_service_manager_command(*args)` | A `systemctl --user ...` argv only when systemd is the running init; `None` on OpenRC. All user-service operations go through this wrapper and provide an init-agnostic fallback. |
 | `qt6_plugins_dir()` / `qt6_qml_dir()` | Asks `qmake6` → `qtpaths6` → `pkg-config Qt6Core` in that order. Falls back to the per-distro libdir table only when that dir actually exists on disk. Otherwise raises `Qt6PathsMissing` with the distro-appropriate install hint. |
-| `package_for(token)`                  | Translates an Arch package name from a step's `deps()` token into the equivalent on the current distro (`g++:gcc` → `gcc-c++` on Fedora, `sys-devel/gcc` on Gentoo). |
+| `package_for(token)`                  | Translates an Arch package name from a step's `deps()` token into the equivalent on the current distro (`g++:gcc` → `gcc-c++` on Fedora). |
 | `package_installed(pkg)`              | Direct package-database probe (`pacman -Q`, `rpm -q`, ...) so dep resolution installs only what's actually missing. |
 | `package_manager_install_cmd()`       | Non-interactive install prefix for the current distro. |
 
@@ -311,7 +370,8 @@ checks, fail-fast:
 2. **Destination paths inside allowed roots.** No step would write
    outside `$HOME` or the system Qt6 libdir.
 3. **Qt6 plugin search agrees with where we'd write.**
-4. **Plasma 6.6+.** Compiled plasmoids link against 6.6 headers.
+4. **Plasma 6.6 minimum.** Plasma 6.7 and 6.8 are also supported; compiled
+   components use the host's Qt/Plasma/KWin development packages.
 5. **`kwriteconfig6` + `kreadconfig6` on PATH.**
 6. **DBus session bus reachable** (env var or
    `$XDG_RUNTIME_DIR/bus` socket).
@@ -328,6 +388,35 @@ appears to be running setuid`. Never reach for `subprocess.run`
 directly from preflight — `test_plasma_version_drops_privs_in_child`
 is the guard against that regression returning.
 
+## Architecture — Plasma 6.8 Compatibility
+
+Preserve support for 6.6 and 6.7 when changing the 6.8 path. Acrylic Glass
+selects KWin ABI flags independently for Wayland and X11 from each backend's
+SDK version. `GLASS_KWIN_67` covers the blur protocol and paint signature
+changes; `GLASS_KWIN_68` selects the boolean `Effect::drawWindow()` return
+starting at 6.7.90 (the 6.8 beta). Keep these gates independent and use
+`kwin_version_compat.h` for the shared signatures.
+
+Plasma 6.8 removed `PlasmaCore.WindowThumbnail`. The Dock tooltip retains
+PipeWire previews and uses an icon fallback; do not reintroduce the removed
+QML type. Regression coverage lives in `tests/test_acrylic_glass_cmake.py`
+and `tests/test_taskmanager_qml.py`.
+
+KWin 6.7+ loads shader filenames verbatim and translates modern GLSL for the
+active context; select the `_core` variants explicitly. KWin 6.8's GLES 3
+context rejects the legacy `attribute`/`varying` shaders. Keep the legacy
+selection on 6.6/X11. Disable blending during intermediate Kawase passes;
+only the final surface is composited. Offset client blur regions by the
+content origin only for server-decorated windows.
+
+The pinned Rounded Corners v0.10.0 source receives the reviewed orientation
+backport in `rounded_corners_compat.py` before compilation, also in Nix.
+On Wayland 6.8 it derives texture orientation from `position0` derivatives;
+never hardcode a vertical flip by version. Older SDKs retain the original
+shader trait. The pixel probe accepts `--rounded-shaders` to verify the
+outline against the client bottom and `--renderer hardware` for 6.8's
+render-device requirement. Run a pre-fix control as well as the fixed build.
+
 ## Architecture — Live Theme Switching
 
 `mac-tahoe-theme-switch {light|dark|auto}` is the single entry point.
@@ -338,8 +427,13 @@ The same binary runs:
 - from the 06:00 / 18:00 systemd user timer,
 - by the user manually.
 
-`./install` writes both the service and the timer (under
-`~/.config/systemd/user/`) and enables them.
+In automatic mode, `./install` enables the service and timer under
+`~/.config/systemd/user/` on systemd. OpenRC uses per-user cron entries at
+06:00 / 18:00 and has no login-time oneshot equivalent. Explicit light/dark
+mode removes previous schedules so they cannot override the selected mode. The installer enables
+the login service without starting it and starts the persistent timer only
+after theme activation has recorded wallpaper ownership; starting either
+earlier can misclassify the uninstaller's Breeze wallpaper as a user override.
 
 There is no background xdg-portal appearance watcher. Automatic mode is
 driven only by the post-login service and the 06:00 / 18:00 scheduler;
@@ -355,24 +449,19 @@ Light/dark switching applies:
    theme, Aurorae window decoration, GTK theme, wallpaper.
 3. The Kvantum widget-style cycle (see below).
 
-**Nautilus restart.** Nautilus is libadwaita, so its look comes from GTK's
-user stylesheet (`~/.config/gtk-4.0/gtk.css`, a link the switcher points at
-`gtk-{Light,Dark}.css`). GTK reads that file only at startup, and Nautilus
-keeps running as a D-Bus-activated `--gapplication-service`, so it went on
-painting the outgoing mode. When the link changes (not in `install`
-context, where the Nautilus step restarts it), the switcher quits an idle
-Nautilus: no window open and under 256 KiB of read+write I/O over a 2 s
-sample (`/proc/<pid>/io`), because a running transfer is not visible over
-D-Bus and the quit ignores application holds. The quit activates the app
-action `kill` through `org.gtk.Actions.Activate` (what `nautilus --quit`
-uses, `g_application_quit`; on Nautilus 51 the `quit` action only closes
-windows and leaves the service running); D-Bus starts it again on demand.
-If windows are open or a transfer is running it never closes them: it
-starts `mac-tahoe-theme-switch refresh-nautilus` with `kstart` (which
-outlives the oneshot service, init-agnostic), and that waiter quits
-Nautilus once `OpenWindowsWithLocations` is empty and it is idle. One
-waiter at a time (lock in `$XDG_RUNTIME_DIR`). The window count uses
-`busctl --auto-start=no` so asking never launches Nautilus.
+**Live GTK 4 stylesheet.** Nautilus is libadwaita, so its look comes from
+GTK's user stylesheet (`~/.config/gtk-4.0/gtk.css`). GTK reads that file only
+at startup, and Nautilus keeps running as a D-Bus-activated
+`--gapplication-service`, so pointing the link at a per-mode
+`gtk-{Light,Dark}.css` left a running Nautilus painting the outgoing mode.
+The link therefore points at one mode-independent file. On GTK 4.20+
+(`_gtk4_supports_media_queries()`, read from libgtk-4 through ctypes) that is
+`gtk-Adaptive.css`, which imports `gtk-Light.css` / `gtk-Dark.css` under
+`@media (prefers-color-scheme: …)`, so GTK restyles already-open windows when
+the colour scheme flips. Older GTK gets `gtk-AdaptiveLegacy.css`: the light
+sheet with libadwaita's own palette `@define-color`s stripped, so
+libadwaita's runtime light/dark palette stays live. A custom user `gtk.css`
+is preserved (`_gtk4_css_is_replaceable`).
 
 Wallpaper ownership is sticky per screen. The switcher records the last
 background it applied to each monitor; once Plasma reports a different
@@ -380,6 +469,14 @@ background on one screen, that is treated as a user choice and login plus the
 06:00/18:00 transitions leave that screen untouched while still updating the
 managed screens. A user opts every screen back into managed bundled wallpapers
 only with the installer's explicit `--reset-wallpapers` action.
+After a successful uninstall wallpaper reset, record its exact per-screen
+snapshot as project-applied state, after switcher cleanup. A reinstall may
+replace that unchanged reset background; a subsequent user change still wins.
+Never infer ownership from a wallpaper name such as Breeze or Next alone.
+Older installations without this evidence need an explicit wallpaper reset.
+Empty captures are retried before applying the look-and-feel.
+If capture still fails on an existing desktop, preserve wallpapers and ownership
+state; only a fresh install or explicit reset may apply without a snapshot.
 
 **Kvantum cycle.** Kvantum is a Qt style plugin and cannot reload its
 kvconfig in a running app — only `QApplication::setStyle()`
@@ -414,6 +511,11 @@ the next callback then jumps into unmapped memory (issue #81). The reported
 ChatGPT builds explicitly clear `gtk-modules` during Chromium initialization;
 GDB reproduced both reported application offsets at the subsequent GIO crash.
 
+The Global Menu step installs the native D-Bus menu runtime and, on Arch and
+Debian families, the packaged GTK3 exporter. It loads KDE's `appmenu` module
+after installation. Other applications must export a menu themselves; never
+claim that a window title or a synthetic shortcut menu proves native export.
+
 The Global Menu step installs an ownership-marked, per-user Plasma environment
 hook at `$XDG_CONFIG_HOME/plasma-workspace/env/mac-tahoe-gtk-appmenu.sh` when
 `distro.gtk3_appmenu_module()` finds the native GTK3 module. The hook appends it
@@ -445,8 +547,9 @@ that does not reproduce the SIGSEGV is inconclusive, never a passing fix test.
 
 `mac-tahoe-oled-care {shift|restore|status}` guards OLED panels against
 burn-in. Off by default; `./install --oled-care` enables it. A systemd
-user timer (`mac-tahoe-liquid-kde-oled.timer`) fires `shift` every 5
-minutes: fill-length panels (the top bar) cycle height up in 2 px steps
+user timer (`mac-tahoe-liquid-kde-oled.timer`), or per-user cron entry on
+OpenRC, fires `shift` every 5 minutes: fill-length panels (the top bar) cycle
+height up in 2 px steps
 (32 → 34 → … → 40 → 38 → …) — a full-width panel cannot slide sideways,
 Plasma clamps its offset — and every other panel (the dock) cycles
 offset both directions the same way. One
@@ -462,21 +565,14 @@ so the base is re-captured instead of fought. `restore` undoes only the
 currently-applied delta; the step's install() with the flag off tears
 the units down, so a plain re-install is self-healing.
 
-## Architecture — Reduced Transparency
+## Architecture — Transparent Glass
 
-`mac-tahoe-theme-switch transparency {standard|reduced}` persists a per-user
-preference in `mac-tahoe-liquid-kde/appearance.json` under XDG_CONFIG_HOME.
-It is independent of the scheduled light/dark mode. The Plasma, Kvantum and
-GTK install steps generate `-ReducedTransparency` variants from bundled
-sources using `theme_variants.py`; never edit the standard or live user themes
-to implement this preference. Increase surface fills only, preserving cutouts,
-gradients, shadows and geometry. Generated variants are removed by their
-owning steps. Kvantum composited popup frames use `menu-shadow-*` and
-`tooltip-shadow-*`, which contain surface fills as well as shadows. Match
-those fills to the interior while preserving the actual shadow gradients,
-outline strokes and faint highlights; changing only `*-normal` leaves an
-opaque rectangle inside a translucent frame. Nix uses the same generator at build time. A declaratively
-managed appearance file must not be replaced by the CLI.
+Both editions use transparent Plasma and Kvantum surfaces in light and dark
+mode. Material presets own blur, refraction and gradient tint. Do not generate
+opaque theme variants or expose a separate reduced-transparency preference.
+Legacy appearance files must not influence theme selection; preserve unrelated
+settings and declarative files. Uninstall still cleans up old generated variants.
+Preserve surface masks, shadows, highlights and solid fallbacks.
 
 ## Architecture — NixOS and Home Manager
 
@@ -500,6 +596,162 @@ when its options change. `tests/test_nix.py` checks lock integrity and asset
 assembly without requiring Nix on the imperative installer's host.
 
 ## Architecture — Wallpapers
+
+Tahoe and Golden Gate share this implementation and bundled wallpaper set.
+`src/scripts/defaults.json` selects the edition's default package (`MacTahoe`
+or `MacGoldenGate`); Tahoe remains the default here. The theme-switch install
+step embeds that choice in the standalone binary, so login, systemd/OpenRC
+schedules and manual switches retain it without the checkout or environment.
+The Nix package carries the same defaults beside its switcher. Preserve
+per-screen ownership: selecting an edition never resets custom wallpapers;
+`--reset-wallpapers` remains the explicit opt-in. Golden Gate is a download
+wrapper selecting `MacGoldenGate`, not a separate theme implementation.
+
+Golden Gate's upper glass gradient applies to menus in both light and dark
+mode: 85% black at the top, fading completely within the first 55% of the
+surface height. The lower 45% keeps untinted glass. Dock surfaces are exempt
+from the gradient under every material; do not
+change the saved gradient settings or remove their blur and refraction.
+Dock/panel glass uses a compact Kawase pyramid (up to three levels), less grain
+and 98% centre coverage, with a mild angled lens near the rim. Keep the Gaussian
+finish dense: reconstruct its 5×5 binomial kernel with nine bilinear samples,
+never widen it by separating taps into displaced backdrop copies. Blend the surface normal
+with the centre-directed lens in normalized local coordinates. Derive this
+per surface from the selected material without rewriting optical preferences;
+menus retain their full blur. Keep the bevel displacement independent of the
+Dock's length and scale it in device pixels.
+Dock captures must use `widgets/panel-background.svgz`, not a light/dark dialog
+fill. Its glass is identical in both appearance modes.
+
+Publish Tahoe and Golden Gate with matching release versions and `v<version>`
+tags. Deliver completed changes to both `dev` and `main` in both repositories,
+and verify both remote branches include them before reporting completion.
+Release titles must be exactly `v<version>`, with no subtitles, descriptions
+or other extra text. Golden Gate's `VERSION` must match the Tahoe release it
+downloads; pin
+its `upstream.json` to the published Tahoe release commit and verified archive
+SHA-256 before publishing the corresponding Golden Gate release. Each README
+shows its own default launcher preset and wallpaper in light and dark mode.
+
+Capture screenshots for EVERY release with `./release-screenshots capture`.
+Use the checksum-pinned disposable VM and fixed recipe in
+`src/scripts/release_capture_profile.json`; never capture on the host desktop.
+Capture both modes in both editions, verify the active effect matches the
+release source, and visually review every fresh image before staging. Missing,
+rejected, mixed-theme or older-release pictures block publication. Commit the
+reviewed images and provenance, run `./release-screenshots verify`, then push
+the release tag through `.github/workflows/release.yml`. Do not bypass the
+gate with a direct `gh release create`. Changes outside `src/screenshots/`
+after capture require a new run, except README screenshot filename hash updates. See CONTRIBUTING.md for the full sequence.
+
+The same defaults file selects `launcher_preset` (Tahoe: 1, Golden Gate: 2).
+`launcher_defaults.py` stamps only the staged launcher's `defaultLauncherPreset`
+schema default, also during Nix asset assembly. `launcherPreset=0` follows that
+edition default; explicit 1/2 choices persist per applet and survive panel
+rebuilds per screen in all three layouts. Each preset owns its fixed popup
+dimensions; switching presets must resize the native window to the newly
+selected preset, including after compositor geometry feedback and round trips.
+Both presets remain available in
+the Launcher's options menu and General settings. Preset 2 uses a separate
+native Plasma search popup above the app panel; each window owns its search
+field and shares the query, so text layers never migrate across render contexts; treat both popups and their
+options menu as one focus group for dismissal.
+Category pills in both presets share a vertically centered row, including
+delegates created while scrolling. Let ListView position full-height delegate
+cells and center each pill inside its cell; setting the delegate's own `y`
+competes with ListView layout and can misalign any category.
+Preset 2 starts with seven columns, a single favorites row and a flat app grid.
+Its column setting (`goldenGateColumns`) is independent of preset 1's
+`numberColumns`; typography scales from the system font and geometry from the
+selected icon size. The favorites row requires the KItemModels QML module.
+The `org.kde.mac.tahoe.launcher` QML module, built alongside the Dock, exports
+`LauncherSearchPopup`, a native
+`PopupPlasmaWindow` using `dialogs/launcher-search.svgz`. Keep its capsule
+surface, blur/input mask and shadow geometry aligned. Do not reach into Plasma's private background
+items to change only the surface: that leaves a rectangular shadow behind.
+Register the search window as an AppletPopup on X11 and Wayland so window
+rounding effects do not override its capsule. Preserve the X11 search capsule's
+position through its native helper: Plasma 6.8's
+`PopupPlasmaWindow` only positions Wayland windows. Keep it centered above its
+anchor when the parent moves or resizes, constrained to the screen.
+Acrylic Glass must preserve applet popups' client blur regions without adding a rectangular decoration
+region. For symmetric rounded popup regions, recover the client curve for
+shader antialiasing without expanding the blur region or changing saved radius
+settings. KSvg's real SVG masks need two logical pixels of rasterization
+tolerance and may have opposite insets differing by one pixel; test the actual
+FrameSvg mask at fractional scales, not only QPainter rounded rectangles.
+Recognize native Qt integer-ellipse masks by exact region equality and keep
+their antialiasing ramp one logical pixel inside the mask, beneath the client
+edge. Never apply that inset to alpha-derived Plasma masks or custom cutouts.
+Discard a cached implicit frame when a late Plasma shell role identifies an
+applet popup. Reject custom cutouts; the Rounded Corners shape property still takes
+precedence. The native helper generates the missing Plasma shell protocol headers
+from the bundled XML; Qt Wayland and wayland-scanner are build dependencies.
+After a transparency change, and after the installer's final Plasma restart,
+refresh enabled Acrylic Glass so its popup masks follow the replacement
+surfaces. A KWin reconfigure alone did not clear the stale capsule geometry
+observed at 150% scale. Preserve disabled effects and saved radius settings.
+Refreshing an effect instance does not guarantee Qt unloads its shared library.
+Acrylic Glass has two complete material presets: Tahoe and Golden Gate, both
+with blur strength 10. Keep their persisted `MaterialPreset` IDs at 1 and 2;
+the retired Clear ID 0 falls back to Tahoe in the KCM without resetting optics.
+`src/offline/kwin-effects/acrylic-glass/src/presets.json` is shared by the
+installer and the native KCM. Keep one blur path: Dual Kawase with a symmetric
+Gaussian finish; no selectable box/bokeh kernels. Presets apply every material
+control, including opacity, refraction, grain, highlights, color adjustments,
+and gradient colors/strengths. Radius and window rules remain independent.
+Installing or reinstalling Acrylic Glass explicitly reapplies the complete
+repository edition preset: Tahoe from Tahoe, Golden Gate from Golden Gate.
+Replace previous material selections and optical overrides, including absent
+keys and the gradient toggle/colors. Write `MaterialPreset` last, after every
+material control succeeds. Preserve radius controls and window rules separately.
+The KCM still preserves adjustments when reopening settings; preset selection
+and Restore replace them. Persist `MaterialPreset` even for schema-default Tahoe.
+
+The gradient uses frame-local coordinates and changes color independently of
+blur coverage. Golden Gate uses exactly Tahoe's optical values and adds only
+a black upper gradient. Tahoe context menus, applet popups, tooltips,
+About This Computer and the detached search capsule use 55% white fills in light mode and 48% black fills
+in dark mode. Golden Gate stages light Plasma popups, tooltips, the detached
+search capsule and native Qt menus with 60% white fill so the system dark
+foreground stays readable above the gradient, including over black backdrops.
+Golden Gate dark surfaces retain their 1% white fill. Preserve every Tahoe
+asset, the Dock fill, and all unrelated surfaces. Never disable or change the
+saved compositor gradient to repair light-mode foreground contrast.
+Apply the same staging in the imperative installer and Nix; preserve masks,
+contours and solid fallbacks.
+The Dock retains the same thin fill in both modes.
+Surface contours pair a 0.75 logical-pixel dark outer line with a 0.75
+logical-pixel light inner line; preserve each surface's native mask and radius.
+Only the Dock lowers centre coverage; Launcher and other
+applet popups retain full blur coverage so sharp backdrop details cannot leak
+through their interiors. `DarkGradientOverlay` is retained
+as the persisted enable key; the KCM calls it Enable gradient and exposes both
+colors and strengths. Keep legacy/core shaders equivalent, output premultiplied,
+and pixel widths scaled to the viewport. Shared light/dark Plasma and Kvantum
+surface fills let the effect define the material in either edition. Keep popup
+fills translucent; use the system window foreground consistently on popups
+and the detached search capsule. Launcher text uses a soft, centered halo
+of the opposite luminance to its system foreground color in both modes. Keep
+the halo low-opacity and diffuse; do not use a hard outline. Light-mode
+category pills use a translucent white backing to keep dark labels readable
+over the upper gradient.
+Golden Gate light mode uses full-opacity search text and a stronger diffuse
+halo in the Apps input; category fills use 68% white when selected and 52%
+otherwise. Stage the edition flag independently of the user's launcher preset.
+Tahoe and dark-mode search/category styling keep their existing values.
+Validate black and white
+backdrops as well as wallpapers. Preserve masks, shadows and solid fallbacks. GTK client-side popups retain their readable fills because they do
+not receive this compositor effect.
+Install Acrylic Glass under an immutable SHA-256 directory and atomically
+switch the discovery symlink, keeping the basename `liquidglass.so`. Qt resolves
+that link before caching libraries, so an update loads fresh code without a
+compositor restart. Reinstalling identical bytes must preserve the inode.
+Namespace Qt shader resources by source identity so retained libraries cannot
+supply old shaders. Verify the running build through the effect's debug
+identity; mapped-file inspection is only a fallback. Warn if activation remains
+unconfirmed. Never restart Wayland KWin automatically or report `activeEffects`
+alone as proof that the updated binary is running.
 
 Wallpapers are fully bundled. Every entry under
 `src/offline/wallpapers/<id>/` is a JPEG q90 (re-encoded from 6K PNG
@@ -538,10 +790,16 @@ bootloader probe.
 | File                         | Role |
 | ---------------------------- | ---- |
 | `tests/containers/Dockerfile.<distro>` | One per supported distro. CachyOS pulls both `archlinux-keyring` and `cachyos-keyring` after `pacman-key --init && pacman-key --populate archlinux cachyos`. |
-| `tests/containers/Dockerfile.arch-kdeunstable` | Canary against Arch's `[kde-unstable]` staging repo — catches the next Plasma release early. `continue-on-error` in CI (like Gentoo). |
-| `tests/containers/Dockerfile.gentoo-base` | Builds the GHCR base image `ghcr.io/lestercorderomurillo/mttkde-gentoo-base` so qtbase doesn't compile from source on every PR. |
+| `tests/containers/Dockerfile.arch-kdeunstable` | Canary against Arch's `[kde-unstable]` staging repo — catches the next Plasma release early. Every matrix target, including staging, must pass. |
 | `tests/containers/run_in_container.py` | Per-distro probe: qmake6 resolves, the distro layer agrees with what qmake6 reports, every `package_for()` token resolves in the distro's repo (with a "transient network" skip so flaky upstream CDN edges don't tank CI), preflight destination checks, pytest. |
 | `tests/containers/run_matrix.sh` | Local runner. CI runs the same workflow via `.github/workflows/test.yml`. |
+
+Gentoo is no longer a supported installation target. Package-manager entry
+points reject Gentoo and its derivatives before dependency resolution. Its
+package mappings, path fallbacks, container builds and VM provisioners are removed.
+The former SDK and VM tooling can be
+recovered from the immutable v0.54.6 tag by a separate community maintainer.
+Do not restore its CI jobs or scheduled SDK builds without a support decision.
 
 When a probe fails, the script scans stderr for transient-network
 markers (`"Failed to retrieve"`, `"Could not resolve host"`, repo
@@ -566,7 +824,7 @@ a genuine missing package and fails CI.
 | `kvantum.py`                  | Kvantum Qt widget style. |
 | `layout.py`                   | Top panel + dock layout. Rebuilt on every install from the user's existing pinned apps, adding only the Mac Launcher/Trash widgets; uninstall always removes the Mac top bar/Dock and restores those pins on the Breeze panel. May be retried once after `restart_plasma` if the first pass raced plasmashell's plugin discovery. |
 | `nautilus.py`                 | Nautilus integration (file manager set as default on KDE for users who prefer it). |
-| `oled_care.py` (step)         | Installs the opt-in OLED-care binary + systemd user timer; flag off tears them down; uninstall restores panel geometry. |
+| `oled_care.py` (step)         | Installs the opt-in OLED-care binary + systemd user timer or OpenRC cron entry; flag off tears them down; uninstall restores panel geometry. |
 | `plasma_theme.py`             | Translucent panels and dock SVGs. |
 | `plasmoids.py`                | QML plasmoids: Menu, Launcher, Trashcan, IconTasks. |
 | `plymouth.py`                 | Boot splash. GRUB patch behind `_grub_is_active_bootloader()`; `--no-grub-modify` opt-out exists. |
@@ -574,7 +832,7 @@ a genuine missing package and fails CI.
 | `portals.py`                  | Route xdg-portal FileChooser / AppChooser to KDE (fixes stale dialog colors). |
 | `sddm.py`                     | Login screen theme. |
 | `sounds.py`                   | Notification and event sounds. |
-| `theme_switch.py` (step)      | Installs the `mac-tahoe-theme-switch` binary, systemd user service, and timer. |
+| `theme_switch.py` (step)      | Installs the `mac-tahoe-theme-switch` binary and, in automatic mode, systemd user units or OpenRC cron entries. |
 | `wallpapers.py`               | Copies the bundled wallpaper set. No network. |
 | `window_decorations.py`       | Aurorae assembly (decoration.svg + rc + button icon SVGs + metadata per theme dir) + kwinrc `org.kde.kdecoration2`. |
 
@@ -606,8 +864,10 @@ green   yellow   orange   red   purple   blue
 - Every Qt6 binary call from inside install / preflight goes through
   `utils.run_user` so the fork's real/effective UIDs match and Qt6's
   setuid guard doesn't abort it.
-- `kw_write` and `kw_read` wrap `kwriteconfig6` / `kreadconfig6`. Both
-  return a bool; install steps must check it.
+- `kw_write` wraps `kwriteconfig6` and returns a bool; install steps must
+  check it. `kw_read` wraps `kreadconfig6` and returns a stripped string.
+  An empty result does not distinguish an absent key from an empty value or
+  failed read; use presence-aware reads before overwriting user settings.
 - `qdbus_cmd()` returns `qdbus6` when present, falls back to `qdbus`.
 - Never restart plasmashell during a `mac-tahoe-theme-switch`
   invocation — only the explicit `restart_plasma` step at the end of
@@ -657,7 +917,6 @@ green   yellow   orange   red   purple   blue
 | Legacy `/usr/lib/qt6/.../*.so`                 | Pre-current-release installs wrote compiled plasmoids to `/usr/lib/qt6`. New installs don't, but uninstall has to remove those leftovers to leave the system in a clean Breeze state. That's why `./uninstall` also requires sudo. |
 | Stale `/etc/default/grub`                      | A user who switched from GRUB to systemd-boot / Limine / rEFInd may have the file lying around. `GRUB_DEFAULT.is_file()` alone is NOT proof GRUB is active — `_grub_is_active_bootloader()` requires a regen binary on PATH too. |
 | Layout race after plasmashell restart          | Applying the panel layout immediately after `plasmashell --replace` sometimes races plasmashell's plugin discovery. `layout.py` is retried once after `restart_plasma`. |
-| GHCR Gentoo base                               | Gentoo Dockerfile pulls a pre-built base image. If qtbase changes major version upstream, rebuild the base via the dedicated workflow, NOT in the per-PR matrix run. |
 | zip / xz / zstd on JPEG-or-PNG                 | Saves 0%. Don't add a wrapped-archive transport for wallpapers — re-encode to JPEG q90 instead. |
 | `plasma-apply-lookandfeel` `--keep-auto`       | Required so the LaF apply doesn't blow away the user's color-scheme follow-the-system preference. |
 | `pacman-key` on stale CachyOS images           | Container Dockerfile must run `pacman-key --init && pacman-key --populate archlinux cachyos` before `pacman -Sy archlinux-keyring cachyos-keyring`. |
@@ -667,8 +926,10 @@ green   yellow   orange   red   purple   blue
 
 ## Testing
 
-`./test` runs the full pytest suite. Always run it before commit,
-merge, and release — see the project's release-flow rules.
+`./test` runs the full pytest suite. Finish implementation changes before
+running relevant tests; follow the release-flow checks for code changes.
+Documentation-only edits do not require pytest or build checks. Honor explicit
+user instructions not to run tests, and never report unrun checks as passing.
 
 Highlights:
 
@@ -728,3 +989,15 @@ Highlights:
 - Don't add `Co-Authored-By: Claude` (or any AI) trailers to commits.
 - Don't `--amend` published commits. Don't `--no-verify` to skip
   hooks. Don't force-push to `main`.
+
+Published screenshots must include the first 12 hexadecimal characters of their
+content SHA-256 in the filename (for example, `launcher_preset_1_light-abc123def456.png`).
+Update README links and provenance together, remove replaced image files and
+obsolete aliases, and preserve unrelated artwork. Apply this in both repositories
+every time images are published; never overwrite a changed image at its old URL.
+
+Main README desktop screenshots must show Files and About This Computer in
+separate images in each appearance mode. Each frame must contain only its
+featured application with that window focused; reject combined or unfocused
+frames. Enforce this in capture and release validation. This requirement is
+for the main README gallery, not distro qualification/OS screenshots.

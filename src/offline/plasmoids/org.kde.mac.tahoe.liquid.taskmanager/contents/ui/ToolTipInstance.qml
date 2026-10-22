@@ -291,12 +291,10 @@ ColumnLayout {
             // shadow can cover up the highlight
             anchors.margins: Kirigami.Units.smallSpacing * 2
 
-            // Plasma 6.8 removed PlasmaCore.WindowThumbnail, the X11-only live
-            // preview; a missing type fails the whole dock to load. PipeWire
-            // is the only live preview left, so everything else shows the icon.
+            // Plasma 6.8 removed the X11 PlasmaCore.WindowThumbnail type, so
+            // the icon is the fallback whenever PipeWire has no thumbnail.
             sourceComponent: iconItem
 
-            // when minimized or without a PipeWire preview, show the icon
             Component {
                 id: iconItem
 

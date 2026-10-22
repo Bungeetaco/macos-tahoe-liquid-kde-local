@@ -13,6 +13,8 @@ Two regressions are pinned here:
 
 from __future__ import annotations
 
+import re
+
 EFFECT = "src/offline/kwin-effects/acrylic-glass/src/effect.cpp"
 
 
@@ -56,9 +58,12 @@ def test_top_menu_bar_is_plain_frosted_blur(repo):
         ("magnifyGlassStrengthLocation", "m_magnifyGlassStrength"),
         ("highlightStrengthLocation", "m_highlightStrength"),
     ):
-        assert (
-            f"m_roundedOnscreenPass.{location}, frostedBar ? 0.0f : {member})"
-            in body
+        # The bar zeroes the stage; everything else keeps upstream's value
+        # (which may scale the member by the viewport or the dock factor).
+        assert re.search(
+            rf"m_roundedOnscreenPass\.{location},\s*frostedBar \? 0\.0f : "
+            rf"[^;]*\b{member}\b[^;]*\);",
+            body,
         ), location
 
 
@@ -78,5 +83,8 @@ def test_glass_shaders_emit_premultiplied_colour(repo):
 
     for shader in SHADERS:
         body = (repo / shader).read_text()
-        assert "LG_OUT = vec4(glass.rgb * mask, glass.a);" in body, shader
+        # The opaque surface colour is scaled as a whole by the mask (and the
+        # opacity/coverage factors), so rgb carries the same factor as alpha.
+        assert "vec4 surface = vec4(col, 1.0) * colorMatrix;" in body, shader
+        assert re.search(r"LG_OUT = surface \* \(mask \* [^;]+\);", body), shader
         assert "LG_OUT = vec4(col, mask)" not in body, shader
