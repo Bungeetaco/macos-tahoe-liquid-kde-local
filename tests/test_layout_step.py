@@ -120,12 +120,12 @@ def test_mac_layout_adds_no_application_launchers_of_its_own():
     script = layout.LAYOUT_SCRIPT.read_text()
 
     assert 'tasks.writeConfig("launchers", "");' in script
-    # Keep the full-width panel invisible and let Plasma draw its own
-    # light/dark-aware floating-applet surfaces. Custom panel/widget layers
-    # stack and recreate an opaque strip plus mismatched dark tiles.
-    assert ('"background": { "enabled": false, "opacity": 0, '
+    # Local patch: the native background stays enabled at opacity 0 (it
+    # publishes the blur region) and one theme-coloured panel layer tints the
+    # bar; tests/test_top_bar_tint.py checks that layer. A widgets layer on top
+    # of it recreates the mismatched dark tiles, so there is still none.
+    assert ('"background": { "enabled": true, "opacity": 0, '
             '"shadow": false }') in script
-    assert '"panel": {' not in script
     assert '"widgets": {' not in script
     assert '"custom": "#1c1c1e"' not in script
     assert "preferred://filemanager" not in script

@@ -32,14 +32,31 @@ bar.floating = false;
 bar.hiding = "none";
 bar.height = 32;
 
-// panel colorizer: transparent background
+// panel colorizer: glass region + light/dark tint (see layouts/mac-tahoe.js)
 var colorizer = bar.addWidget("luisbocanegra.panel.colorizer");
 if (colorizer) {
     colorizer.currentConfigGroup = ["General"];
     colorizer.writeConfig("globalSettings", JSON.stringify({
         "nativePanel": {
-            "background": { "enabled": false, "opacity": 0, "shadow": false },
+            "background": { "enabled": true, "opacity": 0, "shadow": false },
             "floatingDialogs": true
+        },
+        "panel": {
+            "normal": {
+                "enabled": true,
+                "blurBehind": false,
+                "backgroundColor": {
+                    "enabled": true,
+                    "sourceType": 1,
+                    "systemColor": "backgroundColor",
+                    "systemColorSet": "Window",
+                    "alpha": 0.45
+                },
+                "radius": {
+                    "enabled": true,
+                    "corner": { "topLeft": 12, "topRight": 12, "bottomRight": 12, "bottomLeft": 12 }
+                }
+            }
         }
     }));
     colorizer.currentConfigGroup = ["Configuration"];

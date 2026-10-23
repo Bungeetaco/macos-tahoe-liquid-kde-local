@@ -35,18 +35,37 @@ for (var screen = 0; screen < screenCount; screen++) {
     bar.hiding = "none";
     bar.height = 32;
 
-    // Panel Colorizer hides the continuous native panel background. Do not add
-    // panel/widgets color layers here: both render at once with applets-only
-    // floating and produce a full-width gray strip plus dark blocks behind
-    // individual applets. Plasma's own floating-applet surfaces provide the
-    // intended light/dark-aware glass treatment.
+    // Panel Colorizer keeps the native panel background enabled at opacity 0,
+    // so plasmashell still publishes the blur region Acrylic Glass needs, and
+    // adds one translucent panel layer in the colour scheme's Window colour:
+    // light frosted glass with dark text in light mode, dark glass with light
+    // text in dark mode. Without it the bar is clear and light-mode text is
+    // near-black over a dark wallpaper. Do not add a widgets layer: with
+    // applets-only floating it draws dark blocks behind individual applets.
     var colorizer = bar.addWidget("luisbocanegra.panel.colorizer");
     if (colorizer) {
         colorizer.currentConfigGroup = ["General"];
         colorizer.writeConfig("globalSettings", JSON.stringify({
             "nativePanel": {
-                "background": { "enabled": false, "opacity": 0, "shadow": false },
+                "background": { "enabled": true, "opacity": 0, "shadow": false },
                 "floatingDialogs": true
+            },
+            "panel": {
+                "normal": {
+                    "enabled": true,
+                    "blurBehind": false,
+                    "backgroundColor": {
+                        "enabled": true,
+                        "sourceType": 1,
+                        "systemColor": "backgroundColor",
+                        "systemColorSet": "Window",
+                        "alpha": 0.45
+                    },
+                    "radius": {
+                        "enabled": true,
+                        "corner": { "topLeft": 12, "topRight": 12, "bottomRight": 12, "bottomLeft": 12 }
+                    }
+                }
             }
         }));
         colorizer.currentConfigGroup = ["Configuration"];
