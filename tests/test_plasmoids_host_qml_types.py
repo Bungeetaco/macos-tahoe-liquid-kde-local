@@ -51,14 +51,51 @@ def _exports(module, seen=None):
     return names
 
 
+def _repo_modules():
+    """Exports of the QML modules this repo builds itself, read from source.
+
+    The installed copy of such a module is whatever the last install left, so
+    a type added since then is missing there until the next install; the
+    repo's own qt_add_qml_module is the truth for these.
+    """
+    modules = {}
+    for cmake in (REPO / "src").rglob("CMakeLists.txt"):
+        text = cmake.read_text(encoding="utf-8", errors="replace")
+        for block in re.findall(r"qt_add_qml_module\((.*?)\)", text, re.S):
+            uri = re.search(r"\bURI\s+([\w.]+)", block)
+            if not uri:
+                continue
+            names = set()
+            files = re.search(r"\bQML_FILES\s+(.*?)(?=\n\s*[A-Z_]{4,}\s|\Z)", block, re.S)
+            for name in (files.group(1).split() if files else []):
+                names.add(Path(name).stem)
+            sources = re.search(r"\bSOURCES\s+(.*?)(?=\n\s*[A-Z_]{4,}\s|\Z)", block, re.S)
+            for header in (sources.group(1).split() if sources else []):
+                path = cmake.parent / header
+                if path.suffix == ".h" and path.is_file():
+                    code = path.read_text(encoding="utf-8", errors="replace")
+                    names |= set(re.findall(r"QML_NAMED_ELEMENT\((\w+)\)", code))
+                    for cls, body in re.findall(r"class\s+(\w+)[^{;]*\{(.*?)\n\};", code, re.S):
+                        if re.search(r"\bQML_ELEMENT\b", body):
+                            names.add(cls)
+            modules[uri.group(1)] = names
+    return modules
+
+
+def test_repo_module_exports_are_read_from_source():
+    exports = _repo_modules().get("org.kde.mac.tahoe.launcher")
+    assert exports is not None, "the launcher module's qt_add_qml_module was not found"
+    assert {"DockIcon", "DockCell", "DockMetrics", "IconThemeWatcher", "LauncherSearchPopup"} <= exports
+
+
 def test_instantiated_types_exist_in_host_modules():
     if not QML_ROOT.is_dir():
         pytest.skip("no Qt 6 QML modules on this host")
-    cache, missing, checked = {}, [], 0
+    cache, missing, checked = dict(_repo_modules()), [], 0
     for qml in sorted(PLASMOIDS.rglob("*.qml")):
         text = qml.read_text(encoding="utf-8", errors="replace")
         for module, alias in IMPORT.findall(text):
-            if not _module_dir(module).is_dir():
+            if module not in cache and not _module_dir(module).is_dir():
                 continue  # not installed here; nothing to compare against
             if module not in cache:
                 cache[module] = _exports(module)

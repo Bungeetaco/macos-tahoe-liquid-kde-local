@@ -21,6 +21,7 @@ from paths import (
 from log import (
     banner, errors, fail, note, ok, progress_done, progress_reset, step, warn,
 )
+from launcher_defaults import edition_name
 from preflight import run_preflight
 from state import RunTracker
 from step_runner import run_phase, step_deps, step_exists, step_has_phase, step_module
@@ -134,7 +135,7 @@ Options:
     --layout           Panel layout (top bar + dock)
     --sounds           Notification and event sounds
     --gtk              GTK 2/3/4 theme
-    --firefox          Matching Firefox-family browser CSS (native, Flatpak,
+    --firefox          Matching Firefox browser CSS (native, Flatpak,
                        and Snap; backs up every profile before changing it)
     --sddm             Login screen theme
     --plymouth         Boot splash screen (Plymouth)
@@ -256,6 +257,7 @@ def save_features(feat: dict[str, object]) -> None:
 
 class ParsedArgs:
     def __init__(self):
+        self.wizard_options: dict | None = None
         self.theme_mode: str | None = None
         self.do_save = False
         self.do_reset = False
@@ -285,6 +287,15 @@ def parse_args(argv: list[str]) -> ParsedArgs:
         i += 1
         arg = args[i]
         key, _, inline_value = arg.partition("=")
+        if key == "--wizard-options":
+            from installer_choices import validate
+            if not inline_value:
+                i += 1
+                if i >= len(args):
+                    raise ValueError("Missing wizard choices")
+                inline_value = args[i]
+            p.wizard_options = validate(json.loads(inline_value))
+            continue
         if key in _INT_FLAGS:
             attr, default, lo, hi = _INT_FLAGS[key]
             value = inline_value
@@ -423,7 +434,8 @@ def _git(*args: str, capture: bool = False):
         return None
     try:
         return run_user(
-            ["git", "-C", str(REPO_ROOT), *args],
+            ["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+             "-C", str(REPO_ROOT), *args],
             check=False,
             capture_output=capture,
             text=True,
@@ -441,32 +453,72 @@ def _repo_is_clean_git_checkout() -> bool:
     inside = _git("rev-parse", "--is-inside-work-tree", capture=True)
     if inside is None or inside.returncode != 0 or inside.stdout.strip() != "true":
         return False
-    status = _git("status", "--porcelain", capture=True)
+    status = _git("status", "--porcelain", "--untracked-files=all", capture=True)
     if status is None or status.returncode != 0:
         return False
     return status.stdout.strip() == ""
 
 
 def auto_update_and_reexec(argv: list[str], prog: str = "install") -> None:
-    """Pull the newer release and re-exec ``./install`` — a git pull can't
-    upgrade the already-loaded installer. ``MAC_TAHOE_UPDATED`` guards against
-    a pull/re-exec loop; every bail falls through to installing the current
-    version with a one-line reason and the manual command."""
-    if os.environ.get("MAC_TAHOE_UPDATED") == "1":
-        return  # already re-exec'd after a successful pull; just install
+    """Fast-forward to a verified published version before opening the wizard.
 
-    if not _repo_is_clean_git_checkout():
-        note(tr('Not a clean git checkout — skipping auto-update'))
-        print(tr('  \x1b[2mUpdate manually: git pull && ./{prog}\x1b[0m', prog=prog))
+    Never follow an unpublished branch tip or update during a GUI transaction.
+    Offline, dirty and divergent checkouts retain their current source.
+    """
+    if (os.environ.get("GOLDEN_GATE_TAHOE_SOURCE")
+            or os.environ.get("MAC_TAHOE_UPDATED") == "1"
+            or os.environ.get("MAC_TAHOE_NO_UPDATE_CHECK", "").lower() == "true"):
+        return
+    try:
+        _update_published_checkout(argv, prog)
+    finally:
+        helper = REPO_ROOT / 'src/scripts/repository_maintenance.py'
+        if helper.is_file():
+            try:
+                run_user([sys.executable, str(helper), '--auto', '--repository', str(REPO_ROOT)],
+                         check=False, timeout=660)
+            except (OSError, subprocess.SubprocessError) as exc:
+                warn(f'Git maintenance could not finish: {exc}')
+
+
+def _update_published_checkout(argv: list[str], prog: str) -> None:
+    current = read_version().strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", current):
+        return
+    latest = fetch_latest_release()
+    from repository_cache import hint
+    hint('lestercorderomurillo/macos-tahoe-liquid-kde', latest)
+    if (not latest or not re.fullmatch(r"\d+\.\d+\.\d+", latest)
+            or parse_semver(latest) <= parse_semver(current)):
         return
 
-    print(tr('  \x1b[2mPulling the latest release…\x1b[0m'))
-    pull = _git("pull", "--ff-only", capture=True)
-    if pull is None or pull.returncode != 0:
-        warn(tr('git pull failed — installing the current version'))
-        if pull is not None and pull.stderr:
-            print(f"  \033[2m{pull.stderr.strip().splitlines()[-1]}\033[0m")
-        print(tr('  \x1b[2mUpdate manually: git pull && ./{prog}\x1b[0m', prog=prog))
+    if not _repo_is_clean_git_checkout():
+        note(tr('Update available: {current} → {latest}', current=current, latest=latest))
+        note(tr('Keeping local source: changes present or not a clean git checkout'))
+        return
+
+    def git_ok(*args):
+        result = _git(*args, capture=True)
+        return result if result is not None and result.returncode == 0 else None
+
+    repository = "https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde.git"
+    partial = git_ok('config', '--get', 'remote.origin.partialclonefilter')
+    filtering = ['--filter=blob:none'] if partial is not None and partial.stdout.strip() == 'blob:none' else []
+    fetched = git_ok("fetch", "--no-tags", *filtering, repository, "refs/tags/v" + latest)
+    target = git_ok("rev-parse", "FETCH_HEAD^{commit}") if fetched is not None else None
+    commit = target.stdout.strip() if target is not None else ""
+    version = git_ok("show", commit + ":VERSION") if re.fullmatch(r"[0-9a-f]{40}", commit) else None
+    if version is None or version.stdout.strip() != latest:
+        warn(tr('Could not verify the published update — keeping the current checkout'))
+        return
+    if git_ok("merge-base", "--is-ancestor", "HEAD", commit) is None:
+        note(tr('Update available: {current} → {latest}', current=current, latest=latest))
+        note(tr('Keeping local commits: the release is not a fast-forward'))
+        return
+    if (not _repo_is_clean_git_checkout()
+            or git_ok("merge", "--ff-only", "--no-overwrite-ignore", commit) is None):
+        warn(tr('Could not apply the published update — keeping the current checkout'))
+        print("  https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v" + latest)
         return
 
     ok(tr('Updated to {value1} — restarting installer', value1=read_version()))
@@ -619,37 +671,6 @@ def confirm(msg: str) -> bool:
     return True
 
 
-# ── interactive TUI wizard ─────────────────────────────────────────────
-
-_TUI_UNAVAILABLE = object()
-
-
-def _tui_active(argv: list[str], tui: bool) -> bool:
-    """The wizard runs only for a bare ``sudo ./install`` on a real
-    terminal. Any CLI flag, a headless env (GUI, CI, VM harness), or a
-    missing TTY keeps the classic confirm-and-flags flow — and the
-    ``legacy-install`` / ``legacy-uninstall`` entries never pass tui."""
-    if not tui or argv:
-        return False
-    if os.environ.get("MTTKDE_NO_CONFIRM") == "1":
-        return False
-    try:
-        return sys.stdin.isatty() and sys.stdout.isatty()
-    except ValueError:
-        return False
-
-
-def _tui_wizard(feat: dict[str, object], mode: str):
-    """Run the curses wizard. Returns the updated feature dict, None when
-    the user cancelled, or ``_TUI_UNAVAILABLE`` when curses can't run
-    (missing module, dumb terminal) so the caller falls back to
-    ``confirm()`` — the wizard must never block an install."""
-    try:
-        from install_tui import run_wizard
-        return run_wizard(dict(feat), mode)
-    except Exception:
-        return _TUI_UNAVAILABLE
-
 
 def _theme_is_already_installed() -> bool:
     """Detect an update before this run copies any assets.
@@ -657,7 +678,7 @@ def _theme_is_already_installed() -> bool:
     The explicit state markers cover current releases. The binary, look-and-
     feel packages and applet IDs recognize older installs that predate those
     markers, so an upgrade defaults to preserving the user's wallpaper
-    choices. Layout is rebuilt separately while carrying taskbar pins across.
+    choices. The wizard also uses this to preserve existing panel layouts.
     """
     home = Path.home()
     candidates = (
@@ -810,6 +831,9 @@ def verify_config(feat: dict[str, object]) -> None:
         check_cancelled()
         if not feat.get(key, True):
             continue
+        if key == "window_decorations":
+            from theme_switch import decoration_theme
+            expected = "__aurorae__svg__" + decoration_theme("light").removesuffix("Light")
         actual = _read_config_cascade(file, group, prop)
         # Consult other KConfig layers only when neither file has the key.
         if actual is None:
@@ -1017,7 +1041,7 @@ def _print_done(verb: str) -> None:
     print()
     print(tr('\x1b[0;32m\x1b[1m  ── Done\x1b[0m'))
     if not errors:
-        ok(tr('MacTahoe Liquid KDE {verb} successfully', verb=tr(verb)))
+        ok(tr('MacTahoe Liquid KDE {verb} successfully', verb=tr(verb)).replace("MacTahoe", edition_name()))
         print(tr('  \x1b[0;90mReport bugs at: https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/new\x1b[0m'))
         print()
         return
@@ -1033,8 +1057,7 @@ def _print_done(verb: str) -> None:
 
 def _run_install_body(feat: dict[str, object]) -> int:
     """The actual install sequence — no banner, confirm, or progress UI.
-    Runs directly on the classic path and behind the TUI live progress
-    screen on the interactive path."""
+    Runs under the graphical supervisor or isolated qualification tools."""
     check_cancelled()
     preflight_ok = run_preflight("install")
     check_cancelled()
@@ -1080,12 +1103,21 @@ def _run_install_body(feat: dict[str, object]) -> int:
         step('Installing {label}', label=label)
         note(tr(FEATURE_DESC.get(feature, "")))
 
-        if not run_phase(feature, "install") and feature in CRITICAL_INSTALL_FEATURES:
+        installed = run_phase(feature, "install")
+        if not installed and feature in CRITICAL_INSTALL_FEATURES:
             fail(tr('{label} install failed — aborting (critical compiled component)', label=label))
+            return 1
+        if not installed and feature == "icons":
+            # Never activate a generated icon name whose staging failed.
             return 1
 
     step('Installing Theme Switcher')
     note(tr('Installs the auto light/dark theme switcher'))
+    from installer_choices import selected
+    if selected().get("files") == "dolphin":
+        from steps.nautilus import _set_default, DOLPHIN_DESKTOP, MIME_FOLDER, MIME_SEARCH
+        if not all(_set_default(DOLPHIN_DESKTOP, mime) for mime in (MIME_FOLDER, MIME_SEARCH)):
+            fail("Could not select Dolphin as the default file manager")
     run_phase("theme_switch", "install")
 
     step('Installing OLED Care')
@@ -1194,7 +1226,7 @@ def _count_feature_steps(feat: dict[str, object]) -> int:
 
 def _estimate_install_steps(feat: dict[str, object]) -> int:
     """Best-effort count of the step() records _run_install_body will
-    emit, so the TUI progress bar shows a meaningful percentage. The
+    emit, so the graphical progress bar shows a meaningful percentage. The
     layout retry only runs on failure and is deliberately not counted —
     the progress screen clamps the counter and bar at the total."""
     total = 1  # run_preflight emits step("Preflight")
@@ -1222,20 +1254,8 @@ def _estimate_uninstall_steps(feat: dict[str, object]) -> int:
     return total
 
 
-def _run_body_with_progress(body, feat: dict[str, object],
-                            mode: str, total: int) -> int:
-    """Run the install/uninstall body behind the TUI live progress
-    screen. Falls back to the plain body if the progress UI can't even
-    start — run_progress itself guards against dying mid-run."""
-    try:
-        from install_tui import run_progress
-    except Exception:
-        return body(feat)
-    return run_progress(lambda: body(feat), total, mode)
-
-
 @_cancellable_entrypoint
-def run_install(argv: list[str], tui: bool = False,
+def run_install(argv: list[str],
                 prog: str = "install") -> int:
     parsed = parse_args(argv)
     if parsed.help:
@@ -1250,8 +1270,14 @@ def run_install(argv: list[str], tui: bool = False,
         return 1
     check_cancelled()
 
+    existing_install = _theme_is_already_installed()
     feat = apply_overrides(load_features(), parsed)
-    feat["_existing_install"] = _theme_is_already_installed()
+    if parsed.wizard_options is not None:
+        from installer_choices import features
+        feat = features(parsed.wizard_options, DEFAULT_FEATURES,
+                        existing_install=existing_install)
+        os.environ["MTTKDE_WIZARD_OPTIONS"] = json.dumps(parsed.wizard_options)
+    feat["_existing_install"] = existing_install
     export_env(feat)
 
     if parsed.preflight_only:
@@ -1282,36 +1308,14 @@ def run_install(argv: list[str], tui: bool = False,
             return rc
 
         banner(read_version())
-        if _tui_active(argv, tui):
-            # Update + re-exec BEFORE the wizard so a pull never throws
-            # away selections the user just made.
-            if check_for_updates(inline=True):
-                auto_update_and_reexec(argv, prog)
-            wizard = _tui_wizard(feat, "install")
-        else:
-            wizard = _TUI_UNAVAILABLE
-
-        if wizard is None:
+        if not confirm(tr('In development — Install at your own risk.\n  Do not install on production / work systems.')):
             tracker.mark_aborted()
-            print(tr('  Aborted.'))
             return 0
-        if wizard is _TUI_UNAVAILABLE:
-            if not confirm(tr('In development — Install at your own risk.\n  Do not install on production / work systems.')):
-                tracker.mark_aborted()
-                return 0
-            if not _tui_active(argv, tui) and check_for_updates(inline=True):
-                auto_update_and_reexec(argv, prog)
-            rc = _run_install_body(feat)
-        else:
-            # The wizard's summary screen already confirmed.
-            feat = wizard
-            if feat.pop("_save", False):
-                save_features(feat)
-                ok(tr('features.json saved'))
-            export_env(feat)
-            rc = _run_body_with_progress(
-                _run_install_body, feat, "install",
-                _estimate_install_steps(feat))
+        # The GUI confirms an exact source and choice snapshot. Do not replace
+        # the running backend underneath that transaction.
+        if parsed.wizard_options is None and check_for_updates(inline=True):
+            auto_update_and_reexec(argv, prog)
+        rc = _run_install_body(feat)
 
         check_cancelled()
         if rc == 0:
@@ -1331,7 +1335,7 @@ def run_install(argv: list[str], tui: bool = False,
 
 
 @_cancellable_entrypoint
-def run_uninstall(argv: list[str], tui: bool = False,
+def run_uninstall(argv: list[str],
                   prog: str = "uninstall") -> int:
     parsed = parse_args(argv)
     if parsed.help:
@@ -1342,7 +1346,8 @@ def run_uninstall(argv: list[str], tui: bool = False,
         return 1
     check_cancelled()
 
-    feat = apply_overrides(load_features(), parsed)
+    feat = (dict(DEFAULT_FEATURES) if parsed.wizard_options is not None
+            else apply_overrides(load_features(), parsed))
     export_env(feat)
 
     tracker = RunTracker("uninstall", argv, str(feat.get("theme_mode", "auto")))
@@ -1357,27 +1362,10 @@ def run_uninstall(argv: list[str], tui: bool = False,
             return rc
 
         banner(read_version())
-        wizard = (_tui_wizard(feat, "uninstall")
-                  if _tui_active(argv, tui) else _TUI_UNAVAILABLE)
-        if wizard is None:
+        if not confirm(tr('This will reset your desktop to Breeze defaults.')):
             tracker.mark_aborted()
-            print(tr('  Aborted.'))
             return 0
-        if wizard is _TUI_UNAVAILABLE:
-            if not confirm(tr('This will reset your desktop to Breeze defaults.')):
-                tracker.mark_aborted()
-                return 0
-            check_for_updates(inline=True)
-            rc = _run_uninstall_body(feat)
-        else:
-            # The wizard's summary screen already confirmed.
-            feat = wizard
-            feat.pop("_save", False)
-            export_env(feat)
-            check_for_updates(inline=True)
-            rc = _run_body_with_progress(
-                _run_uninstall_body, feat, "uninstall",
-                _estimate_uninstall_steps(feat))
+        rc = _run_uninstall_body(feat)
 
         check_cancelled()
         if rc == 0:

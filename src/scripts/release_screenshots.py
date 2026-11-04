@@ -1,6 +1,7 @@
 """Release screenshot provenance and publication checks (no desktop access)."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -10,11 +11,15 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE = ROOT / 'src/scripts/release_capture_profile.json'
 EDITIONS = {'tahoe': ('MacTahoe', 1, 'v4'), 'golden-gate': ('MacGoldenGate', 2, 'v1')}
-CASES = ('launcher', 'dock', 'menu', 'context', 'finder', 'showcase', 'about')
+INSTALLER_PAGES = ('welcome', 'appearance', 'icons', 'wallpaper', 'launcher', 'layout',
+                   'effects', 'window_controls', 'shadows', 'fonts', 'firefox', 'files', 'boot', 'oled', 'summary')
+CASES = ('launcher', 'dock', 'menu', 'context', 'finder', 'showcase', 'about') + tuple(
+    'installer-' + page for page in INSTALLER_PAGES)
 MODES = ('light', 'dark')
 RECIPE_FILES = ('release_capture.py', 'release_capture_guest.py', 'release_capture_profile.json',
-                'release_screenshots.py', 'screenshot_checks.py')
+                'release_screenshots.py', 'screenshot_checks.py', 'release_capture_wizard.py')
 STATIC_ART = {'banner_v3.png', 'banner.png', 'macos-26.png', 'macos-27.png', 'macos-27-dark.png'}
+SCREENSHOT_DOCS = ('README.md', 'TESTING.md')
 
 
 def digest(path: Path) -> str:
@@ -46,13 +51,120 @@ def runtime_tree(repo: Path, ref: str) -> str:
     tree = subprocess.check_output(['git', '-C', str(repo), 'ls-tree', '-rz', ref])
     entries = [e for e in tree.split(b'\0') if e and not e.split(b'\t', 1)[1].startswith(b'src/screenshots/')]
     for index, entry in enumerate(entries):
-        if entry.split(b'\t', 1)[1] == b'README.md':
-            # Staging changes image URLs, but any other README edit still
+        document = entry.split(b'\t', 1)[1].decode()
+        if document in SCREENSHOT_DOCS:
+            # Staging changes image URLs, but any other documentation edit still
             # invalidates the captured source.
             readme = re.sub(rb'(src/screenshots/[\w.-]+)-[0-9a-f]{12}(\.png)',
-                            rb'\1\2', blob(repo, ref, 'README.md'))
-            entries[index] = b'README.md\t' + hashlib.sha256(readme).hexdigest().encode()
+                            rb'\1\2', blob(repo, ref, document))
+            entries[index] = document.encode() + b'\t' + hashlib.sha256(readme).hexdigest().encode()
     return hashlib.sha256(b'\0'.join(entries)).hexdigest()
+
+
+def visual_tree(repo: Path, ref: str) -> str:
+    """Conservative visual inputs; unknown runtime changes require new evidence.
+
+    Keep runtime_tree unchanged so historical manifest hashes remain verifiable.
+    Console updater and repository maintenance commands have no rendered output.
+    """
+    console_messages = {
+        'Update available: {current} → {latest}',
+        'Keeping local source: changes present or not a clean git checkout',
+        'Could not verify the published update — keeping the current checkout',
+        'Keeping local commits: the release is not a fast-forward',
+        'Compacting Git storage: {path}',
+        'Recovered {size} MiB. Git ancestry and local recovery data were preserved.',
+        'Published historical files may download again on demand; current source and local work stay available.',
+        'Git maintenance disabled by local configuration.',
+        'Recovered {size} MiB. Git history and recovery data were preserved.',
+        'Files still referenced by Git history remain; cleanup does not remove older commits.',
+        'Git maintenance could not finish: {reason}',
+        'No independent Git checkout (archives need no Git cleanup).',
+        'Shared object store or linked worktrees; leaving it unchanged.',
+        'Not the root of a Git checkout.',
+    }
+    entries = []
+    for entry in subprocess.check_output(['git', '-C', str(repo), 'ls-tree', '-rz', ref]).split(b'\0'):
+        if not entry:
+            continue
+        metadata, raw_path = entry.split(b'\t', 1)
+        path = raw_path.decode()
+        if (path == 'VERSION' or path.endswith('.md') or path.startswith(('tests/', 'src/screenshots/', '.github/'))
+                or path in ('src/scripts/release_screenshots.py', 'src/scripts/release_screenshots_cli.py',
+                            'src/scripts/repository_maintenance.py', 'src/scripts/repository_history.py',
+                            'src/scripts/repository_cache.py')):
+            continue
+        if path == 'src/scripts/cli.py':
+            module = ast.parse(blob(repo, ref, path))
+            module.body = [node for node in module.body if not (
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and
+                node.name in ('auto_update_and_reexec', '_update_published_checkout', '_repo_is_clean_git_checkout', '_git'))]
+            content = ast.dump(module, include_attributes=False).encode()
+        elif path == 'src/scripts/theme_switch.py':
+            module = ast.parse(blob(repo, ref, path))
+            # Clock readiness affects when a scheduled transition runs, not
+            # the rendering of either mode. Keep the mode selection and every
+            # apply/render function in the fingerprint.
+            module.body = [node for node in module.body if not (
+                isinstance(node, ast.FunctionDef) and node.name == 'wait_for_clock_sync')]
+            readiness_guard = ast.dump(ast.parse(
+                'if not wait_for_clock_sync():\n'
+                '    print("theme apply: waiting for clock synchronization; "\n'
+                '          "automatic service will retry", file=sys.stderr)\n'
+                '    return 75').body[0])
+            for node in ast.walk(module):
+                if isinstance(node, ast.FunctionDef) and node.name == 'main':
+                    for statement in ast.walk(node):
+                        if isinstance(statement, ast.If):
+                            statement.body = [child for child in statement.body
+                                              if ast.dump(child) != readiness_guard]
+            content = ast.dump(module, include_attributes=False).encode()
+        elif path == 'src/offline/mac-tahoe-liquid-kde-theme.service':
+            # Only the known clock-readiness retry policy is nonvisual. Changes
+            # to ExecStart, ordering or other service behavior remain visible.
+            retry_settings = {'RestartForceExitStatus=75', 'RestartSec=15s',
+                              'TimeoutStartSec=3min'}
+            content = '\n'.join(line.strip() for line in blob(repo, ref, path).decode().splitlines()
+                                if line.strip() and not line.lstrip().startswith('#')
+                                and line.strip() not in retry_settings).encode()
+        elif path in ('install', 'installer'):
+            module = ast.parse(blob(repo, ref, path))
+            # These branches maintain storage before the wizard is loaded.
+            # Keep every other entry-point statement in the visual fingerprint.
+            maintenance_tests = {ast.dump(ast.parse(test, mode='eval').body) for test in (
+                'sys.argv[1:] == ["--free-space"]',
+                'os.environ.get("MAC_TAHOE_UPDATED") == "1"')}
+            module.body = [node for node in module.body if not (
+                isinstance(node, ast.If) and ast.dump(node.test) in maintenance_tests)]
+            content = ast.dump(module, include_attributes=False).encode()
+        elif path == 'src/scripts/localization.py':
+            module = ast.parse(blob(repo, ref, path))
+            for node in ast.walk(module):
+                if isinstance(node, ast.Dict):
+                    pairs = [(key, value) for key, value in zip(node.keys, node.values)
+                             if not (isinstance(key, ast.Constant) and key.value in console_messages)]
+                    node.keys = [key for key, value in pairs]
+                    node.values = [value for key, value in pairs]
+            content = ast.dump(module, include_attributes=False).encode()
+        elif path.startswith('src/scripts/locales/') and path.endswith('.json'):
+            catalog = json.loads(blob(repo, ref, path))
+            content = json.dumps({k: v for k, v in catalog.items() if k not in console_messages},
+                                 sort_keys=True, ensure_ascii=False).encode()
+        else:
+            entries.append(entry)
+            continue
+        entries.append(metadata.split(b' ', 1)[0] + b'\t' + raw_path + b'\t' +
+                       hashlib.sha256(content).hexdigest().encode())
+    return hashlib.sha256(b'\0'.join(entries)).hexdigest()
+
+
+def verify_visual_source(repo: Path, source: str, target: str, source_tree: str) -> None:
+    require(runtime_tree(repo, source) == source_tree, 'Inconsistent capture source tree')
+    require(subprocess.run(['git', '-C', str(repo), 'merge-base', '--is-ancestor', source, target],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0,
+            'Capture source is not an ancestor of this release')
+    require(visual_tree(repo, source) == visual_tree(repo, target),
+            'Visual release source changed after capture; recapture required')
 
 
 def expected_frames() -> set[str]:
@@ -106,6 +218,14 @@ def verify_desktop_window(case: str, windows: list[dict]) -> dict:
     return window
 
 
+def verify_icon_appearance(name: str, record: dict) -> None:
+    if name in ('boot', 'shutdown'):
+        return
+    mode = next(m for e in EDITIONS for m in MODES if name.startswith(f'{e}-{m}-'))
+    expected = 'MacTahoeLiquidKde-Icons-Regular-' + mode.capitalize()
+    require(record.get('appearance', {}).get('Icons') == expected, f'Wrong icon appearance: {name}')
+
+
 def validate(repo: Path, ref: str, bundle: Path, *, reviewed: bool = True) -> dict:
     from PIL import Image
     manifest = json.loads((bundle / 'manifest.json').read_text())
@@ -115,10 +235,9 @@ def validate(repo: Path, ref: str, bundle: Path, *, reviewed: bool = True) -> di
     require(subprocess.run(['git', '-C', str(repo), 'merge-base', '--is-ancestor', source, target],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0,
             'Capture source is not an ancestor of this release')
-    require(manifest['source_tree'] == runtime_tree(repo, source) == runtime_tree(repo, target),
-            'Release source changed after capture; recapture required')
-    version = git(repo, 'show', target + ':VERSION')
-    require(manifest['version'] == version, 'Screenshots belong to a different release')
+    verify_visual_source(repo, source, target, manifest['source_tree'])
+    require(manifest['version'] == git(repo, 'show', source + ':VERSION'),
+            'Capture version differs from its original source')
     require(json.loads(blob(repo, target, 'src/scripts/defaults.json')) ==
             {'wallpaper': EDITIONS['tahoe'][0], 'launcher_preset': EDITIONS['tahoe'][1]},
             'Tahoe defaults differ from the capture recipe')
@@ -141,10 +260,16 @@ def validate(repo: Path, ref: str, bundle: Path, *, reviewed: bool = True) -> di
                                    if name == f'{e}-{m}-{c}')
         require(record['effect_build'] == manifest['effect_build'], f'Stale effect: {name}')
         require(record['appearance']['Plasma'] == 'MacTahoeLiquidKde-' + mode.capitalize(), f'Wrong appearance: {name}')
+        verify_icon_appearance(name, record)
         require(record['wallpaper'] == EDITIONS[edition][0], f'Wrong wallpaper: {name}')
         require(record['launcher_preset'] == EDITIONS[edition][1], f'Wrong launcher preset: {name}')
         require(record.get('stable_frames') is True, f'Unsettled capture: {name}')
         require(record.get('window_verified') is True, f'Unverified window: {name}')
+        if case.startswith('installer-'):
+            require(record.get('installer_page') == case.removeprefix('installer-'),
+                    f'Wrong installer page: {name}')
+            require(record.get('installer_edition') == EDITIONS[edition][0],
+                    f'Wrong installer edition: {name}')
         if case in ('finder', 'showcase', 'about'):
             verify_desktop_window(case, record['windows'])
         if case in ('finder', 'showcase'):
@@ -168,13 +293,16 @@ def stage(repo: Path, edition: str, bundle: Path, manifest: dict) -> None:
     with tempfile.TemporaryDirectory(prefix='mttkde-stage-') as directory:
         prepared = Path(directory)
         (prepared / 'src/screenshots').mkdir(parents=True)
-        shutil.copyfile(repo / 'README.md', prepared / 'README.md')
+        documents = [name for name in SCREENSHOT_DOCS if (repo / name).is_file()]
+        for name in documents:
+            shutil.copyfile(repo / name, prepared / name)
         _stage(prepared, edition, bundle, manifest)
         out = repo / 'src/screenshots'
         out.mkdir(parents=True, exist_ok=True)
         for path in (prepared / 'src/screenshots').iterdir():
             shutil.copyfile(path, out / path.name)
-        shutil.copyfile(prepared / 'README.md', repo / 'README.md')
+        for name in documents:
+            shutil.copyfile(prepared / name, repo / name)
         staged = json.loads((out / 'release-capture.json').read_text())['images']
         replaced = {original_image_name(name) for name in staged}
         replaced.update(f"launcher{s}_{EDITIONS[edition][2]}.png" for s in ('', '_dark'))
@@ -222,12 +350,16 @@ def _stage(repo: Path, edition: str, bundle: Path, manifest: dict) -> None:
             replacements[full_name] = full_hashed
             records[full_hashed] = dict(record, crop=None, source_commit=manifest['source_commit'],
                                        source_release='v' + manifest['version'], sha256=full_hash)
-    readme = re.sub(r'src/screenshots/([\w.-]+\.png)',
-                    lambda match: 'src/screenshots/' + replacements.get(original_image_name(match[1]), match[1]),
-                    (repo / 'README.md').read_text())
-    required = set(re.findall(r'src/screenshots/([\w.-]+\.png)', readme)) - STATIC_ART
-    require(required <= records.keys(), f'Uncaptured README images: {sorted(required - records.keys())}')
-    (repo / 'README.md').write_text(readme)
+    for name in SCREENSHOT_DOCS:
+        document = repo / name
+        if not document.is_file():
+            continue
+        content = re.sub(r'src/screenshots/([\w.-]+\.png)',
+                         lambda match: 'src/screenshots/' + replacements.get(original_image_name(match[1]), match[1]),
+                         document.read_text())
+        required = set(re.findall(r'src/screenshots/([\w.-]+\.png)', content)) - STATIC_ART
+        require(required <= records.keys(), f'Uncaptured {document.stem} images: {sorted(required - records.keys())}')
+        document.write_text(content)
     (out / 'release-capture.json').write_text(json.dumps({
         'schema': 1, 'version': manifest['version'], 'source_commit': manifest['source_commit'],
         'source_tree': manifest['source_tree'], 'profile_sha256': manifest['profile_sha256'],
@@ -245,7 +377,7 @@ def verify_committed(repo: Path, ref: str, *, tahoe: Path | None = None) -> dict
     ref = commit_id(repo, ref)
     record = json.loads(blob(repo, ref, 'src/screenshots/release-capture.json'))
     version = git(repo, 'show', ref + ':VERSION')
-    require(record['version'] == version, 'Screenshots belong to a different release')
+    capture_version = record['version']
     edition = record['edition']
     require(edition in EDITIONS, 'Unknown screenshot edition')
     source_repo = tahoe or repo
@@ -260,11 +392,12 @@ def verify_committed(repo: Path, ref: str, *, tahoe: Path | None = None) -> dict
         require(json.loads(blob(repo, ref, 'defaults.json')) ==
                 {'wallpaper': EDITIONS[edition][0], 'launcher_preset': EDITIONS[edition][1]},
                 'Golden Gate defaults differ from the capture recipe')
-    require(runtime_tree(source_repo, source) == record['source_tree'] == runtime_tree(source_repo, target),
-            'Release source changed after capture; recapture required')
+    verify_visual_source(source_repo, source, target, record['source_tree'])
+    require(capture_version == git(source_repo, 'show', source + ':VERSION'),
+            'Capture version differs from its original source')
     manifest = record['capture_manifest']
     require(set(manifest['frames']) == expected_frames(), 'Incomplete release capture')
-    require(manifest['version'] == version and manifest['source_commit'] == source and
+    require(manifest['version'] == capture_version and manifest['source_commit'] == source and
             manifest['source_tree'] == record['source_tree'], 'Inconsistent capture provenance')
     profile_bytes = blob(source_repo, target, 'src/scripts/release_capture_profile.json')
     require(hashlib.sha256(profile_bytes).hexdigest() == record['profile_sha256'] == manifest['profile_sha256'],
@@ -279,9 +412,14 @@ def verify_committed(repo: Path, ref: str, *, tahoe: Path | None = None) -> dict
     require(not review.get('rejected') and review['approved'] == {n: r['sha256'] for n, r in manifest['frames'].items()},
             'Every release capture must be reviewed')
     for name, frame in manifest['frames'].items():
+        verify_icon_appearance(name, frame)
         if name.endswith(('-finder', '-showcase', '-about')):
             verify_desktop_window(name.rsplit('-', 1)[1], frame['windows'])
-    required = set(re.findall(r'src/screenshots/([\w.-]+\.png)', blob(repo, ref, 'README.md').decode())) - STATIC_ART
+    committed_docs = set(git(repo, 'ls-tree', '--name-only', ref, '--', *SCREENSHOT_DOCS).splitlines())
+    required = set()
+    for name in committed_docs:
+        required.update(re.findall(r'src/screenshots/([\w.-]+\.png)', blob(repo, ref, name).decode()))
+    required -= STATIC_ART
     require(required <= record['images'].keys(), 'Missing release screenshots')
     expected = {image_name(edition, m, c) for m in MODES for c in CASES}
     expected.update(f'boot{s}_{EDITIONS[edition][2]}.png' for s in ('', '_shutdown'))
@@ -292,6 +430,6 @@ def verify_committed(repo: Path, ref: str, *, tahoe: Path | None = None) -> dict
         require(name.endswith('-' + image['sha256'][:12] + '.png'), 'Screenshot URL is missing its content hash: ' + name)
         require(hashlib.sha256(blob(repo, ref, 'src/screenshots/' + name)).hexdigest() == image['sha256'],
                 'Screenshot changed after review: ' + name)
-        require(image['source_commit'] == source and image['source_release'] == 'v' + version,
+        require(image['source_commit'] == source and image['source_release'] == 'v' + capture_version,
                 'Stale screenshot: ' + name)
     return record
