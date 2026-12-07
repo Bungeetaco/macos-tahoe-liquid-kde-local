@@ -101,7 +101,8 @@ def test_shift_reply_parses_when_plasma_concatenates_print_calls():
         script = """
 let reply = '';
 function print(value) { reply += String(value); }
-function panels() { return [{id: 5, offset: 0, height: 32, lengthMode: 'fill'}]; }
+var screenCount = 1;
+function panels() { return [{id: 5, screen: 0, offset: 0, height: 32, lengthMode: 'fill'}]; }
 """ + oled_care.build_shift_script(base if known else {}, 0, 0, 2, 2)
         script += "\nprocess.stdout.write(reply);"
         result = subprocess.run(
@@ -843,7 +844,7 @@ def test_main_rejects_unknown_command(capsys):
 def test_main_passes_max_px_to_shift(monkeypatch):
     seen: list[int] = []
     monkeypatch.setattr(oled_care, "shift",
-                        lambda max_px: (seen.append(max_px), 0)[1])
+                        lambda max_px, connector="": (seen.append(max_px), 0)[1])
 
     assert oled_care.main(["shift", "--max-px", "3"]) == 0
     assert oled_care.main(["shift", "--max-px=99"]) == 0
@@ -1153,7 +1154,7 @@ def test_step_clears_tombstone_only_after_scheduler_success(
     )
     monkeypatch.setattr(
         step, "_schedule_systemd",
-        lambda _interval, _max_px: events.append("schedule") or True,
+        lambda *_args: events.append("schedule") or True,
     )
     monkeypatch.setattr(
         step, "_enable_shifts", lambda: events.append("enable") or True)
@@ -1457,6 +1458,146 @@ def test_cli_registers_oled_care_defaulting_off():
     assert cli.DEFAULT_FEATURES["oled_care"] is False
     assert "oled_care" in cli.FEATURE_DESC
     assert "--oled-care" in cli.INSTALL_HELP
+
+
+# ── OLED connector gating (plasmashell SIGSEGV on a viewless panel) ───
+
+_NODE_PRELUDE = """
+let reply = '';
+function print(value) { reply += String(value); }
+var screenCount = 1;
+var reads = [];
+// A panel on a disabled screen has no PanelView: any geometry read crashes
+// plasmashell, so the fake throws to prove the script never gets that far.
+function panel(id, screen) {
+    const p = {id: id, screen: screen};
+    for (const k of ['height', 'offset', 'lengthMode']) {
+        Object.defineProperty(p, k, {
+            get() { if (screen >= screenCount) throw new Error('crash:' + k);
+                    reads.push(id + '.' + k); return k == 'lengthMode' ? 'fill' : k == 'height' ? 32 : 0; },
+            set(v) { if (screen >= screenCount) throw new Error('crash set ' + k); },
+        });
+    }
+    return p;
+}
+function panels() { return [panel(158, 0), panel(178, 0), panel(182, 1)]; }
+function screenForConnector(name) { return {'DP-2': 0, 'DP-1': 1}[name] ?? -1; }
+"""
+
+
+def _run_node(script: str) -> str:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required for Plasma script execution")
+    return subprocess.run(
+        [node, "-e", _NODE_PRELUDE + script + "\nprocess.stdout.write(reply);"],
+        capture_output=True, text=True, check=True, timeout=10,
+    ).stdout
+
+
+def test_clamp_connector_accepts_names_and_rejects_junk():
+    assert oled_care.clamp_connector("DP-2") == "DP-2"
+    assert oled_care.clamp_connector(" HDMI-A-1 ") == "HDMI-A-1"
+    for bad in ("", None, "DP 2", 'x"; evil()', "a" * 41):
+        assert oled_care.clamp_connector(bad) == ""
+
+
+@pytest.mark.parametrize("script", [
+    oled_care.build_shift_script({"158": {"offset": 0, "height": 32}}, 0, 0, 2, 2),
+    oled_care.build_shift_script({}, 0, 0, 2, 2, "DP-2"),
+    oled_care.build_restore_script({"182": {"offset": 0, "height": 32}}, 2, 2),
+    oled_care.build_uncertain_restore_script(
+        {"182": {"offset": 0, "height": 32}}, 0, 0, 2, 2),
+])
+def test_every_script_gates_panels_before_reading_geometry(script):
+    gate = script.index("if (!onShownScreen(p)) continue;")
+    for prop in ("p.height", "p.offset", "p.lengthMode"):
+        assert prop not in script[:gate].split("function onShownScreen")[-1]
+
+
+def test_shift_script_embeds_connector_lookup_only_when_configured():
+    assert "screenForConnector" not in oled_care.build_shift_script({}, 0, 0, 2, 2)
+    script = oled_care.build_shift_script({}, 0, 0, 2, 2, "DP-2")
+    assert 'screenForConnector("DP-2")' in script
+
+
+def test_shift_never_reads_a_panel_on_a_disabled_screen():
+    # Panel 182 sits on screen 1 (DP-1, disabled): a read would throw.
+    for connector in ("", "DP-2"):
+        base = {"158": {"offset": 0, "height": 32}, "178": {"offset": 0, "height": 68}}
+        out = _run_node(oled_care.build_shift_script(base, 0, 0, 2, 2, connector))
+        panels = oled_care._parse_panel_map(out)
+        assert set(panels) == {"158", "178"}
+
+
+def test_shift_with_absent_connector_screen_touches_nothing():
+    out = _run_node(oled_care.build_shift_script({}, 0, 0, 2, 2, "DP-1"))
+    assert oled_care._shift_was_skipped(out)  # screen 1 >= screenCount
+    assert oled_care._parse_panel_map(out) is None
+    out = _run_node(oled_care.build_shift_script({}, 0, 0, 2, 2, "HDMI-9"))
+    assert oled_care._shift_was_skipped(out)
+
+
+def test_restore_scripts_skip_panels_on_disabled_screens():
+    bases = {"158": {"offset": 0, "height": 32}, "182": {"offset": 0, "height": 32}}
+    assert "restored" in _run_node(oled_care.build_restore_script(bases, 2, 2))
+    assert "restored-uncertain" in _run_node(
+        oled_care.build_uncertain_restore_script(bases, 0, 0, 2, 2))
+
+
+def test_skipped_shift_exits_clean_without_parking_a_transition(
+        tmp_path, monkeypatch):
+    state_file = _state_env(tmp_path, monkeypatch)
+    seen = {}
+
+    def fake(script):
+        seen["script"] = script
+        return "skipped"
+
+    monkeypatch.setattr(oled_care, "_evaluate_script", fake)
+    assert oled_care.shift(connector="DP-2") == 0
+    assert 'screenForConnector("DP-2")' in seen["script"]
+    assert not state_file.exists()
+    assert not oled_care._disabled_file().exists()
+    assert not oled_care.recovery_uncertain()
+
+
+def test_main_passes_connector_to_shift(monkeypatch):
+    calls = []
+    monkeypatch.setattr(oled_care, "shift",
+                        lambda max_px=8, connector="": calls.append((max_px, connector)) or 0)
+    assert oled_care.main(["shift", "--max-px", "3", "--connector", "DP-2"]) == 0
+    assert oled_care.main(["shift", "--connector=bad name"]) == 0
+    assert oled_care.main(["shift"]) == 0
+    assert calls == [(3, "DP-2"), (8, ""), (8, "")]
+
+
+def test_cli_connector_flag_roundtrips_through_features_and_env(
+        tmp_path, monkeypatch):
+    import cli
+
+    assert cli.parse_args(["--oled-connector=DP-2"]).oled_connector == "DP-2"
+    assert cli.parse_args(["--oled-connector", "DP-2"]).oled_connector == "DP-2"
+    assert cli.parse_args(["--oled-connector=x y"]).oled_connector == ""
+    assert cli.parse_args([]).oled_connector is None
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "features.json")
+    feat = dict(cli.DEFAULT_FEATURES)
+    feat["oled_connector"] = "DP-2"
+    cli.save_features(feat)
+    assert cli.load_features()["oled_connector"] == "DP-2"
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    cli.export_env(feat)
+    assert os.environ["OLED_CONNECTOR"] == "DP-2"
+
+
+def test_step_stamps_connector_into_service_and_cron(tmp_path, monkeypatch):
+    step, _home, _calls = _wire_step(tmp_path, monkeypatch)
+    step.SVC_DIR.mkdir(parents=True, exist_ok=True)
+    step._write_units(5, 8, "DP-2")
+    service = (step.SVC_DIR / step.SERVICE_UNIT).read_text()
+    assert " --max-px 8 --connector DP-2" in service
+    step._write_units(5, 8)
+    assert "--connector" not in (step.SVC_DIR / step.SERVICE_UNIT).read_text()
 
 
 def test_cli_parses_oled_care_flags():

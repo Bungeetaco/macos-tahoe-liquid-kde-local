@@ -15,6 +15,7 @@ from localization import tr
 import fcntl
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -46,6 +47,43 @@ def clamp_max_px(value: object) -> int:
     except (TypeError, ValueError):
         return DEFAULT_MAX_SHIFT_PX
     return max(1, min(MAX_SHIFT_CEILING_PX, px))
+
+
+_CONNECTOR_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
+
+
+def clamp_connector(value: object) -> str:
+    """A connector name such as DP-2, or "" (every screen that has a view)."""
+    text = str(value or "").strip()
+    return text if _CONNECTOR_RE.fullmatch(text) else ""
+
+
+def _screen_guard_js(connector: str = "") -> str:
+    """JS prelude: onShownScreen(p) and `skip`, gating every panel read.
+
+    Reading height/offset/lengthMode of a panel whose screen is disabled has
+    no PanelView behind it: Plasma falls back to KConfigGroup defaults and
+    plasmashell SIGSEGVs (seen 2026-12-07, Plasma 6.8.4, disabled DP-1). Only
+    p.id and p.screen are safe on such a panel, so every script checks
+    onShownScreen(p) before touching anything else. screenForConnector is
+    ScriptEngine::V1 in plasma-workspace 6.8 shell/scripting/scriptengine_v1.cpp
+    (ScreenPool id for a connector name, -1 if unknown); screenCount is
+    AppInterface::screenCount (numScreens).
+    shortcut: a persisted-but-disabled connector whose id is still below
+    screenCount passes; no scripting call reveals "has a PanelView", upgrade
+    if one appears.
+    """
+    want = ""
+    if connector:
+        want = (f"wantScreen = screenForConnector({json.dumps(connector)});\n"
+                "if (!(wantScreen >= 0 && wantScreen < screenCount)) skip = true;")
+    return f"""var wantScreen = -1, skip = false;
+{want}
+function onShownScreen(p) {{
+    var s = p.screen;
+    if (!(s >= 0 && s < screenCount)) return false;
+    return wantScreen < 0 || s == wantScreen;
+}}"""
 
 
 def build_patterns(max_px: int) -> tuple[list[int], list[int]]:
@@ -765,7 +803,7 @@ def _clear_transition_files_unlocked() -> None:
 
 
 def build_shift_script(panels: dict, last_off: int, last_h: int,
-                       next_off: int, next_h: int) -> str:
+                       next_off: int, next_h: int, connector: str = "") -> str:
     """Rebase safely, or apply the next delta, in one Plasma event-loop pass.
 
     A newly discovered panel or a user geometry edit has a base which is not
@@ -774,17 +812,22 @@ def build_shift_script(panels: dict, last_off: int, last_h: int,
     the rebased panels on this fire. The next fire can then journal all bases
     before it mutates them. This avoids an un-restorable crash window between
     Plasma changing an unknown base and Python receiving the reply.
+
+    Panels off the OLED screen are never read. If the connector's screen is
+    not shown, nothing is touched and the script prints only "skipped".
     """
     return f"""
 var bases = {json.dumps(panels)};
+{_screen_guard_js(connector)}
 var lastOff = {last_off}, nextOff = {next_off};
 var lastH = {last_h}, nextH = {next_h};
 var out = {{}};
 var tracked = {{}};
 var normalize = false;
-var all = panels();
+var all = skip ? [] : panels();
 for (var i = 0; i < all.length; i++) {{
     var p = all[i];
+    if (!onShownScreen(p)) continue;
     var key = String(p.id);
     var fill = false;
     try {{ fill = (p.lengthMode == "fill"); }} catch (e) {{}}
@@ -825,8 +868,12 @@ for (var key in tracked) {{
 }}
 // Plasma's scripting print() adds no line terminator, so two prints would
 // reach Python as one line ("{{...}}normalized") that json.loads rejects.
-print(JSON.stringify(out) + "\\n");
-print(normalize ? "normalized" : "shifted");
+if (skip) {{
+    print("skipped");
+}} else {{
+    print(JSON.stringify(out) + "\\n");
+    print(normalize ? "normalized" : "shifted");
+}}
 """
 
 
@@ -837,9 +884,11 @@ def build_restore_script(panels: dict, last_off: int, last_h: int) -> str:
 var bases = {json.dumps(panels)};
 var lastOff = {last_off};
 var lastH = {last_h};
+{_screen_guard_js()}
 var all = panels();
 for (var i = 0; i < all.length; i++) {{
     var p = all[i];
+    if (!onShownScreen(p)) continue;
     var base = bases[String(p.id)];
     if (!base) continue;
     var fill = false;
@@ -867,10 +916,12 @@ def build_uncertain_restore_script(panels: dict, prior_off: int, prior_h: int,
 var bases = {json.dumps(panels)};
 var priorOff = {prior_off}, targetOff = {target_off};
 var priorH = {prior_h}, targetH = {target_h};
+{_screen_guard_js()}
 var all = panels();
 var unresolved = 0;
 for (var i = 0; i < all.length; i++) {{
     var p = all[i];
+    if (!onShownScreen(p)) continue;
     var base = bases[String(p.id)];
     // A panel absent from the journal was never mutated by this transition.
     if (!base) continue;
@@ -915,7 +966,12 @@ def _shift_was_normalized(output: str) -> bool:
     return any(line.strip() == "normalized" for line in output.splitlines())
 
 
-def _shift_unlocked(max_px: int) -> int:
+def _shift_was_skipped(output: str) -> bool:
+    """The OLED connector's screen is not shown: the script touched nothing."""
+    return any(line.strip() == "skipped" for line in output.splitlines())
+
+
+def _shift_unlocked(max_px: int, connector: str = "") -> int:
     offsets, heights = build_patterns(max_px)
     try:
         _prepare_state_unlocked()
@@ -943,7 +999,10 @@ def _shift_unlocked(max_px: int) -> int:
         return 1
     output = _evaluate_script(
         build_shift_script(state["panels"], state["last_off"],
-                           state["last_h"], next_off, next_h))
+                           state["last_h"], next_off, next_h, connector))
+    if isinstance(output, str) and _shift_was_skipped(output):
+        # Monitor off: nothing moved, so there is nothing uncertain to park.
+        output = None
     if output is None:
         # Nothing shifted — keep state so the next fire resumes here.
         try:
@@ -999,7 +1058,7 @@ def _shift_unlocked(max_px: int) -> int:
     return 0
 
 
-def shift(max_px: int = DEFAULT_MAX_SHIFT_PX) -> int:
+def shift(max_px: int = DEFAULT_MAX_SHIFT_PX, connector: str = "") -> int:
     """Apply one shift while excluding other shifts and recovery.
 
     The tombstone is checked only after taking the lock.  Therefore teardown
@@ -1014,7 +1073,7 @@ def shift(max_px: int = DEFAULT_MAX_SHIFT_PX) -> int:
                 return 0
             if _disabled_unlocked():
                 return 0
-            return _shift_unlocked(max_px)
+            return _shift_unlocked(max_px, clamp_connector(connector))
     except OSError as exc:
         print(tr('oled care: operation lock unavailable ({exc})', exc=exc),
               file=sys.stderr)
@@ -1173,13 +1232,22 @@ def _parse_max_px(args: list[str]) -> int:
     return clamp_max_px(max_px)
 
 
+def _parse_connector(args: list[str]) -> str:
+    for i, arg in enumerate(args):
+        if arg == "--connector" and i + 1 < len(args):
+            return clamp_connector(args[i + 1])
+        if arg.startswith("--connector="):
+            return clamp_connector(arg.split("=", 1)[1])
+    return ""
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(tr(USAGE), file=sys.stderr)
         return 1
     cmd = argv[0]
     if cmd == "shift":
-        return shift(_parse_max_px(argv[1:]))
+        return shift(_parse_max_px(argv[1:]), _parse_connector(argv[1:]))
     if cmd == "restore":
         return restore()
     if cmd == "status":

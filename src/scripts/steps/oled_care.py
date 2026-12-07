@@ -66,13 +66,18 @@ def _max_shift_px() -> int:
     return oled_care.clamp_max_px(os.environ.get("OLED_MAX_SHIFT"))
 
 
+def _connector() -> str:
+    import oled_care
+    return oled_care.clamp_connector(os.environ.get("OLED_CONNECTOR"))
+
+
 def _state_file():
     """Use the runtime helper's XDG-aware recovery path as source of truth."""
     import oled_care
     return oled_care._state_file()
 
 
-def _write_units(interval: int, max_px: int) -> None:
+def _write_units(interval: int, max_px: int, connector: str = "") -> None:
     """Copy the unit templates, stamping the configured cadence into the
     timer and the configured amplitude into the service's ExecStart."""
     for unit in UNITS:
@@ -85,7 +90,9 @@ def _write_units(interval: int, max_px: int) -> None:
                           f"OnCalendar=*:0/{interval}", text)
         else:
             text = re.sub(r"(?m)^ExecStart=(.+)$",
-                          rf"ExecStart=\1 --max-px {max_px}", text)
+                          rf"ExecStart=\1 --max-px {max_px}"
+                          + (f" --connector {connector}" if connector else ""),
+                          text)
         (SVC_DIR / unit).write_text(text, encoding="utf-8")
 
 
@@ -459,9 +466,9 @@ def _remove_helper() -> tuple[bool, bool]:
         return False, True
 
 
-def _schedule_systemd(interval: int, max_px: int) -> bool:
+def _schedule_systemd(interval: int, max_px: int, connector: str = "") -> bool:
     SVC_DIR.mkdir(parents=True, exist_ok=True)
-    _write_units(interval, max_px)
+    _write_units(interval, max_px, connector)
     results = [
         _user_service("daemon-reload"),
         _user_service("enable", *UNITS),
@@ -476,11 +483,12 @@ def _schedule_systemd(interval: int, max_px: int) -> bool:
     return scheduled
 
 
-def _schedule_cron(interval: int, max_px: int) -> bool:
+def _schedule_cron(interval: int, max_px: int, connector: str = "") -> bool:
     # OpenRC/dinit: no systemd user timer. The shift binary recovers the desktop
     # session env itself (see oled_care._sync_session_env), so a bare cron
     # environment still reaches plasmashell.
-    command = cron_command(BIN_DEST, "shift", "--max-px", max_px)
+    command = cron_command(BIN_DEST, "shift", "--max-px", max_px,
+                           *(("--connector", connector) if connector else ()))
     if not install_periodic(CRON_TAG, interval, command):
         warn(tr('OLED care: crontab write failed — is a cron daemon installed?'))
         return False
@@ -541,9 +549,9 @@ def install() -> None:
         return
 
     if is_systemd():
-        scheduled = _schedule_systemd(interval, max_px)
+        scheduled = _schedule_systemd(interval, max_px, _connector())
     else:
-        scheduled = _schedule_cron(interval, max_px)
+        scheduled = _schedule_cron(interval, max_px, _connector())
 
     if not scheduled:
         _cleanup_removed, cleanup_safe = _retire_runtime(

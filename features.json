@@ -28,5 +28,6 @@
   "kconf_update":       true,
   "oled_interval":      5,
   "oled_max_shift":     8,
+  "oled_connector":     "DP-2",
   "theme_mode":         "auto"
 }

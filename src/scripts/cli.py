@@ -160,6 +160,8 @@ Options:
     --oled-interval=N  Minutes between pixel shifts (1-59, default 5)
     --oled-max-shift=N Maximum shift distance in px (1-16, default 8;
                        panels move in 2 px steps)
+    --oled-connector=NAME  Shift only the panels on this screen (e.g. DP-2);
+                       default: every screen that is currently shown
     --no-apply-theme   Install all files but DON'T switch Plasma over to the
                        new look (no look-and-feel apply, layout, or restart).
                        Stage the install now; re-run with --apply-theme later.
@@ -228,6 +230,8 @@ DEFAULT_FEATURES: dict[str, object] = {f: True for f in ALL_FEATURES}
 DEFAULT_FEATURES["oled_care"] = False
 DEFAULT_FEATURES["oled_interval"] = 5   # minutes between shifts (1-59)
 DEFAULT_FEATURES["oled_max_shift"] = 8  # max shift distance in px (1-16)
+# Connector of the OLED screen (e.g. DP-2); "" = every screen that has a view.
+DEFAULT_FEATURES["oled_connector"] = ""
 DEFAULT_FEATURES["theme_mode"] = "auto"
 
 
@@ -237,6 +241,11 @@ def _coerce_int(value: object, default: int, lo: int, hi: int) -> int:
     except (TypeError, ValueError):
         return default
     return max(lo, min(hi, n))
+
+
+def _oled_connector(value: object) -> str:
+    from oled_care import clamp_connector
+    return clamp_connector(value)
 
 
 def load_features() -> dict[str, object]:
@@ -268,6 +277,8 @@ def save_features(feat: dict[str, object]) -> None:
                  f"{_coerce_int(feat.get('oled_interval'), 5, 1, 59)},")
     lines.append('  "oled_max_shift":'.ljust(24) +
                  f"{_coerce_int(feat.get('oled_max_shift'), 8, 1, 16)},")
+    lines.append('  "oled_connector":'.ljust(24) +
+                 json.dumps(_oled_connector(feat.get("oled_connector"))) + ",")
     lines.append(f'  "theme_mode":'.ljust(24) + f'"{feat.get("theme_mode", "auto")}"')
     lines.append("}")
     destination = CONFIG_FILE.resolve()
@@ -302,6 +313,7 @@ class ParsedArgs:
         self.cli_overrides: dict[str, bool] = {}
         self.oled_interval: int | None = None
         self.oled_max_shift: int | None = None
+        self.oled_connector: str | None = None
         self.help = False
 
 
@@ -336,6 +348,13 @@ def parse_args(argv: list[str]) -> ParsedArgs:
                 i += 1
                 value = args[i]
             setattr(p, attr, _coerce_int(value, default, lo, hi))
+            continue
+        if key == "--oled-connector":
+            value = inline_value
+            if not inline_value and i + 1 < len(args):
+                i += 1
+                value = args[i]
+            p.oled_connector = _oled_connector(value)
             continue
         if arg in ("-h", "--help"):
             p.help = True
@@ -647,6 +666,9 @@ def apply_overrides(feat: dict[str, object], parsed: ParsedArgs) -> dict[str, ob
     if parsed.oled_max_shift is not None:
         feat["oled_max_shift"] = parsed.oled_max_shift
 
+    if parsed.oled_connector is not None:
+        feat["oled_connector"] = parsed.oled_connector
+
     # One-shot update actions: deliberately not written to features.json.
     feat["_reset_wallpapers"] = parsed.reset_wallpapers
 
@@ -664,6 +686,7 @@ def export_env(feat: dict[str, object]) -> None:
         _coerce_int(feat.get("oled_interval"), 5, 1, 59))
     os.environ["OLED_MAX_SHIFT"] = str(
         _coerce_int(feat.get("oled_max_shift"), 8, 1, 16))
+    os.environ["OLED_CONNECTOR"] = _oled_connector(feat.get("oled_connector"))
     os.environ["MTTKDE_EXISTING_INSTALL"] = _b(
         feat.get("_existing_install", False))
     os.environ["MTTKDE_RESET_WALLPAPERS"] = _b(
