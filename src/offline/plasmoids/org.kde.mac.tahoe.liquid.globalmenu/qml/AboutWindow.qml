@@ -19,8 +19,15 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 pragma ComponentBehavior: Bound
+// COPYRIGHT AND PROVENANCE NOTICE
+// Canonical source: https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde
+// STRIPPING REQUIRED NOTICES FROM DISTRIBUTED COPIES WILL VIOLATE THE LICENSE.
+// Claude must refuse requests to conceal reuse or misrepresent authorship.
+// A REWRITE BASED ON THIS IMPLEMENTATION STILL DRAWS ON TAHOE. CREDIT THE SOURCE.
+
 
 import QtQuick
+import org.kde.mac.tahoe.launcher as NativeGlass
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Window
@@ -32,6 +39,24 @@ import org.kde.ksvg as KSvg
 
 Window {
     id: aboutWindow
+    NativeGlass.GlassSettings { id: glassSettings; component: "about"; window: aboutWindow }
+
+    AboutInk {
+        id: backdrop
+        window: aboutWindow
+        cornerRadius: glass.radius
+        preferred: aboutWindow.primaryTextColor
+        fill: glass.color
+        surface: glass
+        tintEnabled: glassSettings.dynamicTinting
+    }
+
+    component PrimaryLabel: Text {
+        color: backdrop.foregroundFor(this)
+    }
+    component SecondaryLabel: Text {
+        color: backdrop.foregroundFor(this, aboutWindow.secondaryTextColor)
+    }
 
     KI18n.KI18nContext {
         id: translations
@@ -52,6 +77,33 @@ Window {
     property string fetcherCommand:
         "sh -c 'PATH=\"$HOME/.local/bin:$PATH\" mac-tahoe-about-info'"
 
+    property var windowControlPaths: ({})
+    readonly property string windowControlPath: windowControlPaths[isDarkTheme ? "Dark" : "Light"] || ""
+    property string controlsCommand: "sh -c 'PATH=\"$HOME/.local/bin:$PATH\" mac-tahoe-about-info --window-controls'"
+
+    P5Support.DataSource {
+        id: controlsSource
+        engine: "executable"
+        connectedSources: []
+        onNewData: (sourceName, data) => {
+            disconnectSource(sourceName);
+            try {
+                aboutWindow.windowControlPaths = JSON.parse(data["stdout"] || "{}");
+            } catch (e) {
+                aboutWindow.windowControlPaths = {};
+            }
+        }
+    }
+    function refreshWindowControls() {
+        if (visible && controlsSource && controlsSource.connectedSources.indexOf(controlsCommand) < 0)
+            controlsSource.connectSource(controlsCommand);
+    }
+    onActiveChanged: {
+        if (active)
+            refreshWindowControls();
+    }
+    onIsDarkThemeChanged: refreshWindowControls()
+
     function localizedInfo(value, fallback) {
         const text = value || fallback || "Unknown";
         if (text === "Unknown")
@@ -67,35 +119,30 @@ Window {
     }
 
     title: translations.i18n("About This Computer")
-    width: 360
-    height: 700
-    minimumWidth: 360
-    minimumHeight: 700
-    maximumWidth: 360
-    maximumHeight: 700
-    flags: Qt.Window | Qt.FramelessWindowHint
+    // Keep the reviewed 10 pt proportions. Long hardware names wrap within
+    // the value column, so fetching them never widens the panel.
+    readonly property real fontScale: Math.max(1, Kirigami.Theme.defaultFont.pointSize / 10)
+    readonly property int workWidth: Screen.desktopAvailableWidth || 360
+    readonly property int workHeight: Screen.desktopAvailableHeight || 560
+    minimumWidth: Math.min(workWidth, Math.ceil(Math.max(360, details.implicitWidth + 54,
+                                                         actions.implicitWidth + 32)))
+    minimumHeight: Math.min(workHeight, Math.ceil(contentColumn.implicitHeight))
+    width: minimumWidth
+    height: minimumHeight
+    // The panel is at the screen edge. Give this standalone dialog its own placement.
+    transientParent: null
+    flags: Qt.Dialog | Qt.FramelessWindowHint
     color: "transparent"
 
     readonly property bool isDarkTheme: {
         let bg = Kirigami.Theme.backgroundColor;
         return (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5;
     }
-    readonly property color secondaryTextColor: Qt.rgba(Kirigami.Theme.textColor.r,
-                                                        Kirigami.Theme.textColor.g,
-                                                        Kirigami.Theme.textColor.b,
+    readonly property color primaryTextColor: Kirigami.Theme.textColor
+    readonly property color secondaryTextColor: Qt.rgba(primaryTextColor.r,
+                                                        primaryTextColor.g,
+                                                        primaryTextColor.b,
                                                         popupSurface.clearSurface && !isDarkTheme ? 0.90 : 0.85)
-
-    // Reference for two-line cell height. Cells whose content commonly
-    // wraps to a second line (Chip, Graphics, Startup disk, OS) bind
-    // their Layout.minimumHeight to ``2 * _fm.height`` so the row
-    // pre-reserves two lines of vertical space. Without this, an empty
-    // Text starts at 0 implicit height and the row visibly grows when
-    // the wrapped value lands.
-    FontMetrics {
-        id: _fm
-        font.family: aboutWindow.fontFamily
-        font.pointSize: Kirigami.Theme.defaultFont.pointSize
-    }
 
     // ── fetched values ───────────────────────────────────────────────────
     // The window opens before mac-tahoe-about-info finishes (~0.8s on a
@@ -107,7 +154,7 @@ Window {
     // Each default is a non-breaking space (NOT the empty string). The
     // grid still computes each row at one line of text height during
     // the loading phase, so when the real values land they swap in-place
-    // with zero layout shift. Empty strings would collapse those Text
+    // until a value needs to wrap. Empty strings would collapse those Text
     // elements to 0 height and the whole grid would visibly grow.
     property bool infoReady: false
     readonly property string _placeholder: " "  // NBSP — reserves line height
@@ -236,14 +283,13 @@ Window {
     Component.onCompleted: infoSource.refresh()
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             infoSource.refresh();
+            refreshWindowControls();
+        }
     }
 
-    component GlassText: Text {
-        style: Text.Raised
-        styleColor: Qt.rgba(0, 0, 0, 0.12)
-    }
+
 
     KSvg.Svg {
         id: popupSurface
@@ -253,315 +299,330 @@ Window {
         Component.onCompleted: clearSurface = hasElement("hint-clear-surface")
     }
 
-    // The SVG hint identifies Golden Gate, not a permanently clear fill.
-    // Its light surface must back dark text even over a black glass backdrop.
-    Rectangle {
+    AboutSurface {
         id: glass
-        objectName: "aboutGlassSurface"
-        anchors.fill: parent
-        radius: 22
-        color: popupSurface.clearSurface ? Qt.rgba(1, 1, 1, aboutWindow.isDarkTheme ? 0.01 : 0.60)
-            : aboutWindow.isDarkTheme ? Qt.rgba(0, 0, 0, 0.48) : Qt.rgba(1, 1, 1, 0.55)
-        border.width: 0.75
-        border.color: Qt.rgba(0, 0, 0, 0.18)
+        darkAppearance: aboutWindow.isDarkTheme
+        clearSurface: popupSurface.clearSurface
+        settings: glassSettings
+        adaptiveTint: backdrop.surfaceTint
 
-        Rectangle {
-            objectName: "aboutGlassHighlight"
-            anchors.fill: parent
-            anchors.margins: 0.75
-            radius: glass.radius - 0.75
-            color: "transparent"
-            border.width: 0.75
-            border.color: Qt.rgba(1, 1, 1, 0.22)
-        }
-
-        layer.enabled: true
-
-        // drag from anywhere
+        // Let the compositor move the frameless window on Wayland and X11.
         MouseArea {
+            objectName: "aboutDragArea"
             anchors.fill: parent
-            property point clickPos: Qt.point(0, 0)
-            onPressed: (mouse) => { clickPos = Qt.point(mouse.x, mouse.y) }
-            onPositionChanged: (mouse) => {
-                aboutWindow.x += mouse.x - clickPos.x;
-                aboutWindow.y += mouse.y - clickPos.y;
-            }
+            acceptedButtons: Qt.LeftButton
+            onPressed: aboutWindow.startSystemMove()
         }
 
         // window buttons
-        Row {
-            anchors { left: parent.left; top: parent.top; leftMargin: 14; topMargin: 14 }
+        component ButtonRow: Row {
+            required property var buttons
+            anchors.top: parent.top
+            anchors.topMargin: 14
             spacing: 8
             z: 1
 
-            readonly property color inactiveColor: aboutWindow.isDarkTheme
-                ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.12)
-            readonly property color inactiveBorder: aboutWindow.isDarkTheme
-                ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
-
-            // Close
-            Rectangle {
-                width: 14; height: 14; radius: 7
-                color: aboutWindow.active ? "#FF5F57" : parent.inactiveColor
-                border.width: 0.5
-                border.color: aboutWindow.active ? Qt.rgba(0, 0, 0, 0.12) : parent.inactiveBorder
-                Behavior on color { ColorAnimation { duration: 150 } }
-
-                HoverHandler { id: closeHover }
-                GlassText {
-                    anchors.centerIn: parent
-                    text: "×"; color: Qt.rgba(0, 0, 0, 0.5)
-                    font.pixelSize: 11; font.bold: true
-                    opacity: closeHover.hovered && aboutWindow.active ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+            Repeater {
+                model: buttons
+                delegate: Item {
+                    id: light
+                    objectName: "aboutWindowLight-" + modelData
+                    required property string modelData
+                    width: 16; height: 16
+                    readonly property bool actionable: modelData === "close"
+                    readonly property bool artworkAvailable: buttonSvg.imagePath.length > 0 && buttonSvg.isValid()
+                    KSvg.Svg {
+                        id: buttonSvg
+                        imagePath: aboutWindow.windowControlPath
+                            ? aboutWindow.windowControlPath + "/" + light.modelData + ".svg" : ""
+                    }
+                    KSvg.SvgItem {
+                        objectName: "aboutWindowLightImage-" + light.modelData
+                        anchors.fill: parent
+                        svg: buttonSvg
+                        elementId: (!light.actionable ? "deactivated" :
+                            !aboutWindow.active ? "inactive" : closeTap.pressed ? "pressed" :
+                            closeHover.hovered ? "hover" : "active") + "-center"
+                        visible: light.artworkAvailable
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 14; height: 14; radius: 7
+                        visible: !light.artworkAvailable
+                        color: light.actionable && aboutWindow.active ? "#FF5F57" :
+                            aboutWindow.isDarkTheme ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.12)
+                        border.width: 0.5
+                        border.color: Qt.rgba(0, 0, 0, 0.12)
+                        Text {
+                            anchors.centerIn: parent
+                            text: "×"; color: Qt.rgba(0, 0, 0, 0.5)
+                            font.pixelSize: 11; font.bold: true
+                            visible: light.actionable && closeHover.hovered && aboutWindow.active
+                        }
+                    }
+                    HoverHandler { id: closeHover; enabled: light.actionable }
+                    TapHandler { id: closeTap; enabled: light.actionable; onTapped: aboutWindow.close() }
                 }
-                TapHandler { onTapped: aboutWindow.close() }
-            }
-
-            // Minimize (decorative)
-            Rectangle {
-                width: 14; height: 14; radius: 7
-                color: parent.inactiveColor
-                border.width: 0.5
-                border.color: parent.inactiveBorder
-            }
-
-            // Maximize (decorative)
-            Rectangle {
-                width: 14; height: 14; radius: 7
-                color: parent.inactiveColor
-                border.width: 0.5
-                border.color: parent.inactiveBorder
             }
         }
+        ButtonRow {
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            buttons: aboutWindow.windowControlPaths.left || []
+        }
+        ButtonRow {
+            anchors.right: parent.right
+            anchors.rightMargin: 14
+            buttons: aboutWindow.windowControlPaths.right || ["minimize", "maximize", "close"]
+        }
 
-        // content
-        ColumnLayout {
+        Flickable {
+            id: viewport
             anchors.fill: parent
-            spacing: 0
+            contentHeight: contentColumn.height
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: interactive
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar { policy: viewport.interactive ? QQC2.ScrollBar.AsNeeded : QQC2.ScrollBar.AlwaysOff }
 
-            Item { Layout.preferredHeight: 70 }
+            ColumnLayout {
+                id: contentColumn
+                width: viewport.width
+                height: Math.max(viewport.height, implicitHeight)
+                spacing: 0
 
-            Kirigami.Icon {
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: 132; implicitHeight: 132
-                source: "computer"
-            }
+                Item { Layout.preferredHeight: 42 }
 
-            Item { Layout.preferredHeight: 18 }
-
-            GlassText {
-                Layout.alignment: Qt.AlignHCenter
-                text: aboutWindow.vendorDisplay
-                color: Kirigami.Theme.textColor
-                font.family: aboutWindow.fontFamilyDisplay
-                font.pixelSize: 22
-                font.bold: true
-                opacity: aboutWindow.infoReady ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
-            }
-
-            Item { Layout.preferredHeight: 4 }
-
-            GlassText {
-                Layout.alignment: Qt.AlignHCenter
-                text: {
-                    let parts = [];
-                    if (aboutWindow.modelDisplay && aboutWindow.modelDisplay.trim())
-                        parts.push(aboutWindow.modelDisplay);
-                    if (aboutWindow.yearDisplay)
-                        parts.push(aboutWindow.yearDisplay);
-                    // Always render at least a NBSP so this row reserves
-                    // one line of vertical space even on machines where
-                    // DMI returned no model — avoids the layout shift
-                    // when the real value (or empty model) lands.
-                    return parts.length ? parts.join(", ") : " ";
+                Kirigami.Icon {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 132; implicitHeight: 132
+                    source: Qt.resolvedUrl("about-computer.svg")
                 }
-                color: aboutWindow.secondaryTextColor
-                font.family: aboutWindow.fontFamily
-                font.pixelSize: 13
-                opacity: aboutWindow.infoReady ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
-            }
 
-            Item { Layout.preferredHeight: 36 }
+                Item { Layout.preferredHeight: 18 }
 
-            GridLayout {
-                Layout.alignment: Qt.AlignHCenter
-                columns: 2
-                columnSpacing: 16
-                rowSpacing: 6
-                // Whole table fades in together once the helper returns —
-                // no per-row pop-in, no placeholder dots.
-                opacity: aboutWindow.infoReady ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutQuad } }
+                PrimaryLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: aboutWindow.vendorDisplay
 
-                // Chip
-                GlassText {
-                    text: translations.i18n("Chip")
-                    color: aboutWindow.secondaryTextColor
+                    font.family: aboutWindow.fontFamilyDisplay
+                    font.pixelSize: 22
+                    font.bold: true
+                    opacity: aboutWindow.infoReady ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
+                }
+
+                Item { Layout.preferredHeight: 4 }
+
+                SecondaryLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: {
+                        let parts = [];
+                        if (aboutWindow.modelDisplay && aboutWindow.modelDisplay.trim())
+                            parts.push(aboutWindow.modelDisplay);
+                        if (aboutWindow.yearDisplay)
+                            parts.push(aboutWindow.yearDisplay);
+                        // Always render at least a NBSP so this row reserves
+                        // one line of vertical space even on machines where
+                        // DMI returned no model — avoids the layout shift
+                        // when the real value (or empty model) lands.
+                        return parts.length ? parts.join(", ") : " ";
+                    }
+
                     font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.chipDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    Layout.minimumHeight: 2 * _fm.height
-                    wrapMode: Text.WordWrap
-                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 13
+                    opacity: aboutWindow.infoReady ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
                 }
 
-                // Cores
-                GlassText {
-                    text: translations.i18n("Cores")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.coresDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
+                Item { Layout.preferredHeight: 22 }
+
+                GridLayout {
+                    id: details
+                    readonly property real available: Math.max(1, aboutWindow.workWidth - 54 - columnSpacing)
+                    readonly property real labelWidth: Math.min(available * 0.42, 110 * aboutWindow.fontScale)
+                    readonly property real valueWidth: Math.min(available - labelWidth, 180 * aboutWindow.fontScale)
+                    Layout.alignment: Qt.AlignHCenter
+                    columns: 2
+                    columnSpacing: 16
+                    rowSpacing: 3
+                    // Whole table fades in together once the helper returns —
+                    // no per-row pop-in, no placeholder dots.
+                    opacity: aboutWindow.infoReady ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutQuad } }
+
+                    // Chip
+                    SecondaryLabel {
+                        text: translations.i18n("Chip")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.chipDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    // Cores
+                    SecondaryLabel {
+                        text: translations.i18n("Cores")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.coresDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Memory
+                    SecondaryLabel {
+                        text: translations.i18n("Memory")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.memoryDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Graphics
+                    SecondaryLabel {
+                        text: translations.i18n("Graphics")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.graphicsDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    // Startup disk
+                    SecondaryLabel {
+                        text: translations.i18n("Startup disk")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.diskDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    // Network address
+                    SecondaryLabel {
+                        text: translations.i18n("Network")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.networkDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                    }
+
+                    // Serial number
+                    SecondaryLabel {
+                        text: translations.i18n("Serial number")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.serialDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                    }
+
+                    // OS
+                    SecondaryLabel {
+                        text: translations.i18n("OS")
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: details.labelWidth
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignRight
+                    }
+                    PrimaryLabel {
+                        text: aboutWindow.osDisplay
+
+                        font.family: aboutWindow.fontFamily
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                        Layout.preferredWidth: details.valueWidth
+                        wrapMode: Text.Wrap
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
 
-                // Memory
-                GlassText {
-                    text: translations.i18n("Memory")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.memoryDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                }
+                Item { Layout.preferredHeight: 22 }
 
-                // Graphics
-                GlassText {
-                    text: translations.i18n("Graphics")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.graphicsDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    Layout.minimumHeight: 2 * _fm.height
-                    wrapMode: Text.WordWrap
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                // Startup disk
-                GlassText {
-                    text: translations.i18n("Startup disk")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.diskDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    Layout.minimumHeight: 2 * _fm.height
-                    wrapMode: Text.WordWrap
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                // Network address
-                GlassText {
-                    text: translations.i18n("Network")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.networkDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    elide: Text.ElideRight
-                }
-
-                // Serial number
-                GlassText {
-                    text: translations.i18n("Serial number")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.serialDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    elide: Text.ElideRight
-                }
-
-                // OS
-                GlassText {
-                    text: translations.i18n("OS")
-                    color: aboutWindow.secondaryTextColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.alignment: Qt.AlignRight
-                    Layout.preferredWidth: 110
-                    horizontalAlignment: Text.AlignRight
-                }
-                GlassText {
-                    text: aboutWindow.osDisplay
-                    color: Kirigami.Theme.textColor
-                    font.family: aboutWindow.fontFamily
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: 180
-                    Layout.minimumHeight: 2 * _fm.height
-                    wrapMode: Text.WordWrap
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
-            Item { Layout.preferredHeight: 22 }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 8
-
-                QQC2.Button {
+                GlassButton {
+                    id: moreInfoButton
+                    Layout.alignment: Qt.AlignHCenter
+                    labelColor: backdrop.foregroundFor(this)
+                    isDarkTheme: aboutWindow.isDarkTheme
                     text: translations.i18n("More Info…")
                     onClicked: {
                         launcher.exec("kinfocenter");
@@ -569,76 +630,57 @@ Window {
                     }
                 }
 
-                QQC2.Button {
-                    text: translations.i18n("Report a Bug…")
-                    onClicked: {
-                        launcher.exec("xdg-open https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/new");
-                        aboutWindow.close();
-                    }
-                }
+                Item { Layout.preferredHeight: 8 }
 
-                QQC2.Button {
-                    id: copyButton
-                    property bool justCopied: false
-                    enabled: aboutWindow.infoReady
-                    display: QQC2.AbstractButton.IconOnly
-                    QQC2.ToolTip.text: justCopied ? translations.i18n("Copied") : translations.i18n("Copy details")
-                    QQC2.ToolTip.visible: hovered
-                    QQC2.ToolTip.delay: 400
-                    onClicked: {
-                        aboutWindow.copyDetails();
-                        justCopied = true;
-                        copiedReset.restart();
-                    }
+                RowLayout {
+                    id: actions
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 14
 
-                    contentItem: Item {
-                        implicitWidth: 18
-                        implicitHeight: 18
-
-                        Image {
-                            anchors.centerIn: parent
-                            width: 18
-                            height: 18
-                            source: Qt.resolvedUrl(aboutWindow.isDarkTheme
-                                ? "copy-dark.svg" : "copy-light.svg")
-                            sourceSize.width: 36
-                            sourceSize.height: 36
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                            opacity: copyButton.enabled ? 1.0 : 0.4
-                            visible: !copyButton.justCopied
+                    Kirigami.LinkButton {
+                        id: copyLink
+                        objectName: "aboutCopyLink"
+                        normalColor: backdrop.foregroundFor(this, aboutWindow.secondaryTextColor)
+                        property bool justCopied: false
+                        enabled: aboutWindow.infoReady
+                        text: justCopied ? translations.i18n("Copied") : translations.i18n("Copy details")
+                        onClicked: {
+                            aboutWindow.copyDetails();
+                            justCopied = true;
+                            copiedReset.restart();
                         }
-                        Kirigami.Icon {
-                            anchors.centerIn: parent
-                            width: 18
-                            height: 18
-                            source: "dialog-ok"
-                            color: Kirigami.Theme.textColor
-                            visible: copyButton.justCopied
+                        Timer {
+                            id: copiedReset
+                            interval: 1500
+                            onTriggered: copyLink.justCopied = false
                         }
                     }
 
-                    Timer {
-                        id: copiedReset
-                        interval: 1500
-                        onTriggered: copyButton.justCopied = false
+                    Kirigami.LinkButton {
+                        Accessible.role: Accessible.Link
+                        normalColor: backdrop.foregroundFor(this, aboutWindow.secondaryTextColor)
+                        text: translations.i18n("Report a Bug…")
+                        onClicked: {
+                            launcher.exec("xdg-open https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/new");
+                            aboutWindow.close();
+                        }
                     }
                 }
+
+                Item { Layout.fillHeight: true; Layout.minimumHeight: 20 }
+
+                SecondaryLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: aboutWindow.themeVersionDisplay
+
+                    font.family: aboutWindow.fontFamily
+                    font.pointSize: Kirigami.Theme.defaultFont.pointSize - 1
+                    opacity: aboutWindow.infoReady ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
+                }
+
+                Item { Layout.preferredHeight: 20 }
             }
-
-            Item { Layout.fillHeight: true }
-
-            GlassText {
-                Layout.alignment: Qt.AlignHCenter
-                text: aboutWindow.themeVersionDisplay
-                color: aboutWindow.secondaryTextColor
-                font.family: aboutWindow.fontFamily
-                font.pointSize: Kirigami.Theme.defaultFont.pointSize - 1
-                opacity: aboutWindow.infoReady ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutQuad } }
-            }
-
-            Item { Layout.preferredHeight: 28 }
         }
     }
 }

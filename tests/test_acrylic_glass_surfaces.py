@@ -38,7 +38,7 @@ def test_layer_shell_overlay_surfaces_are_never_glassed(repo):
 def test_top_menu_bar_is_plain_frosted_blur(repo):
     source = (repo / EFFECT).read_text()
     body = source.split("void BlurEffect::blur(", 1)[1].split(
-        "read->colorAttachment()->bind();\n\n    glEnable(GL_BLEND)", 1,
+        "read->colorAttachment()->bind();\n\n        glEnable(GL_BLEND)", 1,
     )[0]
 
     detect = body.split("bool frostedBar = false;", 1)[1].split(
@@ -54,15 +54,16 @@ def test_top_menu_bar_is_plain_frosted_blur(repo):
     assert "cornerRadius = BorderRadius(0.0, 0.0, 0.0, 0.0)" not in body
 
     for location, member in (
-        ("rgbDriftStrengthLocation", "m_rgbDriftStrength"),
-        ("magnifyGlassStrengthLocation", "m_magnifyGlassStrength"),
-        ("highlightStrengthLocation", "m_highlightStrength"),
+        ("rgbDriftStrengthLocation", "optics.rgbDrift"),
+        ("magnifyGlassStrengthLocation", "optics.refraction"),
+        ("edgeLensDepthLocation", "optics.edgeLens"),
+        ("highlightStrengthLocation", "optics.highlightStrength"),
     ):
-        # The bar zeroes the stage; everything else keeps upstream's value
-        # (which may scale the member by the viewport or the dock factor).
+        # The bar zeroes the stage; everything else keeps the component
+        # material's value (which may be scaled by the viewport).
         assert re.search(
             rf"m_roundedOnscreenPass\.{location},\s*frostedBar \? 0\.0f : "
-            rf"[^;]*\b{member}\b[^;]*\);",
+            rf"[^;]*\b{re.escape(member)}\b[^;]*\);",
             body,
         ), location
 

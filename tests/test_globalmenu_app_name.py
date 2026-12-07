@@ -35,7 +35,7 @@ def test_app_name_is_rebuilt_on_every_focus_change(repo):
     block = _app_name_repeater(repo)
     # a fresh delegate per name, not one long-lived button bound to the name
     assert "id: appNameButton" not in qml
-    assert "MenuDelegate {" in block and "text: modelData" in block
+    assert "TopBarDelegate {" in block and "text: modelData" in block
     # keyboard activation (index -2) reaches the current delegate
     assert "appNameRepeater.itemAt(0)" in qml
 

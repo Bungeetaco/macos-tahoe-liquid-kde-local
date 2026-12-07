@@ -70,3 +70,28 @@ def test_tint_keys_exist_in_colorizer_defaults(repo):
                 "systemColor", "systemColorSet", "alpha", "radius", "corner",
                 "topLeft", "topRight", "bottomRight", "bottomLeft"):
         assert re.search(rf'\b{key}\b\s*:', defaults) or f'"{key}"' in defaults, key
+
+
+MIGRATION = "src/offline/layouts/migrate-settings-context.js"
+
+
+def _literal_after(text: str, anchor: str) -> dict:
+    start = text.index("{", text.index(anchor))
+    depth = 0
+    for end in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[end], 0)
+        if depth == 0:
+            return json.loads(text[start:end + 1])
+    raise AssertionError(f"unterminated literal after {anchor}")
+
+
+def test_settings_migration_keeps_the_glass_region_and_tint(repo):
+    """Every plasmoids/layout install runs this repair over the live bar.
+    Upstream's version forced the native background off, which drops the
+    blur region; it must enforce the same values the layouts write."""
+    text = (repo / MIGRATION).read_text()
+    assert "background.enabled = true;" in text
+    assert "background.enabled = false;" not in text
+    assert "background.opacity = 0;" in text
+    layout = _bar_settings((repo / LAYOUTS[0]).read_text())
+    assert _literal_after(text, "settings.panel = ") == layout["panel"]
