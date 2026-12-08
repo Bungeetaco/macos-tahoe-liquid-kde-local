@@ -810,7 +810,10 @@ const BlurEffect::ComponentMaterial &BlurEffect::materialFor(EffectWindow *w) co
     }
     const auto component = GlassMaterials::classify(w->window()->resourceClass(), caption, w->isDock(),
         w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isPopupWindow(),
-        w->isTooltip() || (w->isAppletPopup() || w->isNotification() || w->isCriticalNotification()), m_aboutTitle);
+        w->isTooltip() || (w->isAppletPopup() || w->isNotification() || w->isCriticalNotification()
+            // The volume/brightness OSD is a shell surface like the top-bar popups; as
+            // "general" it got the app-window material and no readable backing.
+            || w->isOnScreenDisplay()), m_aboutTitle);
     if (component == QStringLiteral("control-center")
         && (caption == QStringLiteral("mttkde-battery") || caption == QStringLiteral("mttkde-calendar"))) {
         return m_componentMaterials.constFind(QStringLiteral("other_status_panels")).value();
