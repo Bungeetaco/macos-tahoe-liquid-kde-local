@@ -110,6 +110,6 @@ Item {
         visible: tip.compact && !!tip.popup
         horizontalAlignment: Text.AlignHCenter
         textFormat: Text.PlainText
-        color: "white"
+        // Local: theme text colour, to match the light frosted label tile by day.
     }
 }

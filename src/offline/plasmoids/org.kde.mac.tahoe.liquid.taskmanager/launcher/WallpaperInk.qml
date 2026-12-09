@@ -30,8 +30,11 @@ PanelWallpaper {
         return panelSource.foregroundFor(rect, base, fill, settings.contrastProfiles[profileId], material, reference, item, run);
     }
     readonly property color foreground: {
+        // Local: bar text follows the theme (black by day, white by night). The
+        // wallpaper sample ignores the frosted bar's own tint, so it picked
+        // white text over a light bar whenever the wallpaper top was dark.
         if (active && panelPalette)
-            return panelSource?.baseForeground ?? "black";
+            return base;
         if (!panelSource || !settings.dynamicTinting) return base;
         panelSource.revision;
         const profile = settings.contrastProfiles[profileId];
