@@ -22,6 +22,17 @@ PlasmoidItem {
     Controls.SettingsEntry { id: settingsEntry; widgetId: Plasmoid.id }
     Plasmoid.hasConfigurationInterface: !settingsEntry.available
     Plasmoid.contextualActions: [settingsEntry]
+    // A stationary pointer cannot enter the new Wayland panel surface again.
+    // Activate the containment after Plasma has remapped it to the other output.
+    function revealMovedDock() {
+        const panel = Plasmoid.containment;
+        if (panel && panel.screen >= 0 && Plasmoid.location === PlasmaCore.Types.BottomEdge)
+            panel.activated();
+    }
+    Connections {
+        target: root.Window.window
+        function onScreenChanged() { Qt.callLater(root.revealMovedDock); }
+    }
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property int gap: Math.round((vertical ? width : height) * 0.3)
     readonly property var manager: NativeLauncher.DockMetrics.cells.find(cell =>
@@ -70,8 +81,19 @@ PlasmoidItem {
     }
     Component.onCompleted: Qt.callLater(updateRecentApps)
     component Divider: Item {
+        id: dividerItem
         width: root.vertical ? root.width : root.gap
         height: root.vertical ? root.gap : root.height
+        NativeLauncher.DockWaveAgent {
+            id: dividerWave
+            item: dividerItem
+            enabled: !root.vertical && dividerItem.visible
+            divider: true
+            topEdge: Plasmoid.location === PlasmaCore.Types.TopEdge
+        }
+        transform: Translate {
+            x: dividerWave.shiftX
+        }
         Rectangle {
             anchors.centerIn: parent
             width: root.vertical ? Math.round(parent.width * 0.62) : 1

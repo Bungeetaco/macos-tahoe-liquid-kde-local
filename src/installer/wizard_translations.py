@@ -13,9 +13,11 @@ _ROWS = '''Keep the current launcher and clipboard history.|Conservar el lanzado
 Clear this option to keep your panels, widgets and pinned apps.|Desmarca esta opción para conservar tus paneles, widgets y aplicaciones fijadas.|取消勾选此项以保留面板、组件和固定的应用。|Desmarque esta opção para manter seus painéis, widgets e aplicativos fixados.|Deaktiviere diese Option, um deine Leisten, Miniprogramme und angehefteten Anwendungen zu behalten.
 Remove the installed Launchpad widget.|Eliminar el widget de Launchpad instalado.|移除已安装的启动台组件。|Remover o widget do Launchpad instalado.|Das installierte Launchpad-Miniprogramm entfernen.
 Remove Launchpad and its saved clipboard history.|Eliminar Launchpad y su historial del portapapeles guardado.|移除启动台及其保存的剪贴板历史记录。|Remover o Launchpad e seu histórico salvo da área de transferência.|Launchpad und seinen gespeicherten Zwischenablageverlauf entfernen.
-Show the three most recent apps in the Dock|Mostrar las tres aplicaciones recientes en el Dock|在程序坞中显示最近使用的三个应用|Mostrar os três aplicativos recentes no Dock|Die drei zuletzt verwendeten Apps im Dock anzeigen
 Could not save the Dock preference.|No se pudo guardar la preferencia del Dock.|无法保存程序坞偏好设置。|Não foi possível salvar a preferência do Dock.|Die Dock-Einstellung konnte nicht gespeichert werden.
 Performance improvements|Mejoras de rendimiento|性能改进|Melhorias de desempenho|Leistungsverbesserungen
+Animate two-finger history swipes|Animar la navegación con dos dedos|为双指滑动浏览历史记录添加动画|Animar a navegação com dois dedos|Zwei-Finger-Wischgesten im Verlauf animieren
+Theme and swipe animation|Tema y animación de deslizamiento|主题和滑动动画|Tema e animação de deslizar|Design und Wischanimation
+Native Firefox only. Installs system-wide AutoConfig. Restart Firefox to apply.|Solo para Firefox nativo. Instala AutoConfig en el sistema. Reinicia Firefox para aplicar los cambios.|仅适用于原生 Firefox。将安装系统级 AutoConfig。请重启 Firefox 以生效。|Somente Firefox nativo. Instala o AutoConfig para todo o sistema. Reinicie o Firefox para aplicar.|Nur für natives Firefox. Installiert AutoConfig systemweit. Firefox zum Anwenden neu starten.
 Save and clean local changes|Guardar y limpiar cambios locales|保存并清理本地更改|Salvar e limpar alterações locais|Lokale Änderungen sichern und bereinigen
 Keep a backup in Git stash so you can update.|Guarda una copia en Git stash para poder actualizar.|将更改备份到 Git stash 后即可更新。|Guarda uma cópia no Git stash para permitir a atualização.|Sichert die Änderungen für das Update in Git Stash.
 Save local changes before updating.|Guarda los cambios locales antes de actualizar.|请先保存本地更改再更新。|Salve as alterações locais antes de atualizar.|Lokale Änderungen vor dem Update sichern.
@@ -23,6 +25,7 @@ Saving local changes…|Guardando cambios locales…|正在保存本地更改…
 Local changes saved. You can update now.|Cambios locales guardados. Ya puedes actualizar.|本地更改已保存。现在可以更新。|Alterações locais salvas. Agora você pode atualizar.|Lokale Änderungen gesichert. Das Update ist jetzt möglich.
 Could not save all local changes.|No se pudieron guardar todos los cambios locales.|无法保存所有本地更改。|Não foi possível salvar todas as alterações locais.|Nicht alle lokalen Änderungen konnten gesichert werden.
 Could not update. Refresh to try again.|No se pudo actualizar. Vuelve a buscar actualizaciones.|无法更新。请刷新后再试。|Não foi possível atualizar. Verifique novamente.|Update fehlgeschlagen. Bitte erneut nach Updates suchen.
+Show Siri AI in the menu bar.|Mostrar Siri AI en la barra de menús.|在菜单栏显示 Siri AI。|Mostrar Siri AI na barra de menus.|Siri AI in der Menüleiste anzeigen.
 Use my launcher|Usar mi lanzador|使用我的启动器|Usar meu lançador|Meinen Starter verwenden
 Skip Launchpad and its encrypted clipboard history.|Omitir Launchpad y su historial cifrado del portapapeles.|跳过启动台及其加密剪贴板历史记录。|Ignorar o Launchpad e seu histórico criptografado da área de transferência.|Launchpad und den verschlüsselten Zwischenablageverlauf überspringen.
 Tahoe and Golden Gate include encrypted clipboard history (Meta+V).|Tahoe y Golden Gate incluyen un historial cifrado del portapapeles (Meta+V).|Tahoe 和 Golden Gate 包含加密剪贴板历史记录（Meta+V）。|Tahoe e Golden Gate incluem histórico criptografado da área de transferência (Meta+V).|Tahoe und Golden Gate enthalten einen verschlüsselten Zwischenablageverlauf (Meta+V).
@@ -141,6 +144,12 @@ Focus|Concentración|专注|Foco|Fokus
 Bluetooth Settings…|Ajustes de Bluetooth…|蓝牙设置…|Configurações de Bluetooth…|Bluetooth-Einstellungen …
 Display|Pantalla|显示器|Tela|Bildschirm
 Sound|Sonido|声音|Som|Ton
+Keyboard shortcuts|Atajos de teclado|键盘快捷键|Atalhos de teclado|Tastenkürzel
+{action} (alternate)|{action} (alternativo)|{action}（备用）|{action} (alternativo)|{action} (alternativ)
+On Apple keyboards, Command is the Meta key.|En los teclados de Apple, Comando equivale a Meta.|在 Apple 键盘上，Command 键对应 Meta 键。|Nos teclados da Apple, Command corresponde à tecla Meta.|Auf Apple-Tastaturen entspricht die Befehlstaste der Meta-Taste.
+This shortcut is already in use.|Este atajo ya está en uso.|该快捷键已被占用。|Este atalho já está em uso.|Dieses Tastenkürzel ist bereits vergeben.
+Remove shortcut|Quitar atajo|移除快捷键|Remover atalho|Tastenkürzel entfernen
+Spotlight and Siri AI shortcuts|Atajos de Spotlight y Siri AI|Spotlight 和 Siri AI 快捷键|Atalhos do Spotlight e da Siri AI|Tastenkürzel für Spotlight und Siri AI
 Activation shortcut|Atajo de activación|激活快捷键|Atalho de ativação|Aktivierungskürzel
 Icon color palette|Paleta de colores de iconos|图标配色|Paleta de cores dos ícones|Symbolfarbpalette
 Apps preferences|Preferencias de Apps|应用程序偏好设置|Preferências de Apps|Apps-Einstellungen
@@ -406,7 +415,7 @@ The theme is now applied. You can close the installer.|El tema ya está aplicado
 Uninstallation complete|Desinstalación terminada|卸载完成|Desinstalação concluída|Deinstallation abgeschlossen
 The theme components have been removed.|Se han retirado los componentes del tema.|主题组件已移除。|Os componentes do tema foram removidos.|Die Komponenten des Themas wurden entfernt.
 The theme's icons, fonts, sounds, appearance, panels, effects and scheduled tasks will be removed.|Se retirarán los iconos, fuentes, sonidos, apariencia, paneles, efectos y tareas automáticas del tema.|将移除主题的图标、字体、声音、外观、面板、效果和计划任务。|Os ícones, fontes, sons, aparência, painéis, efeitos e tarefas agendadas do tema serão removidos.|Symbole, Schriftarten, Klänge, Erscheinungsbild, Leisten, Effekte und geplante Aufgaben des Themas werden entfernt.
-The desktop will return to Breeze. Previous settings are restored where a backup exists.|El escritorio volverá a Breeze. Se restaurarán los ajustes anteriores cuando exista una copia.|桌面将恢复为 Breeze。有备份的设置将恢复。|A área de trabalho voltará ao Breeze. As configurações anteriores serão restauradas quando houver backup.|Der Desktop kehrt zu Breeze zurück. Gesicherte Einstellungen werden wiederhergestellt.
+Restore the saved desktop settings? Older installations without a backup use Breeze.|¿Restaurar los ajustes de escritorio guardados? Las instalaciones antiguas sin copia de seguridad volverán a Breeze.|要恢复已保存的桌面设置吗？没有备份的旧版安装将使用 Breeze。|Restaurar as configurações salvas da área de trabalho? Instalações antigas sem backup usarão o Breeze.|Gesicherte Arbeitsflächeneinstellungen wiederherstellen? Ältere Installationen ohne Sicherung verwenden Breeze.
 Your documents and personal applications are kept.|Tus documentos y aplicaciones personales se conservan.|你的文档和个人应用将被保留。|Seus documentos e aplicativos pessoais serão mantidos.|Deine Dokumente und persönlichen Anwendungen bleiben erhalten.
 The operation could not be completed|No se pudo completar la operación|无法完成操作|Não foi possível concluir a operação|Der Vorgang konnte nicht abgeschlossen werden
 Next|Siguiente|下一步|Avançar|Weiter
@@ -451,6 +460,9 @@ Search|Buscar|搜索|Buscar|Suchen
 Search settings|Buscar ajustes|搜索设置|Buscar ajustes|Einstellungen suchen
 Clear search|Borrar búsqueda|清除搜索|Limpar busca|Suche löschen
 No matching settings|No se encontraron ajustes|未找到匹配的设置|Nenhum ajuste encontrado|Keine passenden Einstellungen
+Turn off to open KDE System Settings.|Desactiva esta opción para abrir las preferencias del sistema de KDE.|关闭后将打开 KDE 系统设置。|Desative para abrir as configurações do sistema do KDE.|Ausschalten, um die KDE-Systemeinstellungen zu öffnen.
+Open KDE System Settings|Abrir las preferencias del sistema de KDE|打开 KDE 系统设置|Abrir as configurações do sistema do KDE|KDE-Systemeinstellungen öffnen
+Could not save the Apple menu preference.|No se pudo guardar la preferencia del menú Apple.|无法保存苹果菜单偏好设置。|Não foi possível salvar a preferência do menu Apple.|Die Einstellung für das Apple-Menü konnte nicht gespeichert werden.
 Open Settings|Abrir Ajustes|打开设置|Abrir Ajustes|Einstellungen öffnen
 Welcome|Bienvenida|欢迎|Boas-vindas|Willkommen
 Dock|Dock|程序坞|Dock|Dock
@@ -487,8 +499,38 @@ for row in _ROWS.splitlines():
         CATALOGS[code][source] = text
 
 
+# Dynamic wallpaper names and help for the graphical installer.
+_UK_LABELS = {
+    "Apple menu": "Меню Apple",
+    "Local model": "Локальна модель",
+    "Iridescence": "Переливи",
+    "Prism": "Призма",
+    "Coastal Railway": "Прибережна залізниця",
+    "Snow Lanterns": "Ліхтарі в снігу",
+    "Rainy Crossing": "Дощовий перехід",
+    "Alpine Meadow": "Альпійська лука",
+    "Moonlit Shrine": "Святилище в місячному світлі",
+    "Graphical wizard and supervised privileged installation backend.": "Графічний майстер і служба керованого встановлення з підвищеними правами.",
+    "Update this checkout to a newer release allowed by your update settings and exit.": "Оновити вихідні файли до новішого випуску відповідно до налаштувань і вийти.",
+    "Print the update verdict as JSON (for the update banner).": "Показати результат перевірки оновлень у форматі JSON.",
+    "Open the graphical uninstaller.": "Відкрити графічний засіб вилучення.",
+    "Open guided installation or installed settings.": "Відкрити майстер встановлення або налаштування теми.",
+    "Section to open in settings mode.": "Розділ, який слід відкрити в налаштуваннях.",
+    "Open settings for a Plasma widget instance.": "Відкрити параметри конкретного віджета Plasma.",
+    "show this help message and exit": "показати цю довідку й вийти",
+    "--update must be used on its own": "Параметр --update потрібно використовувати окремо.",
+    "--widget requires a positive ID in widget settings": "Для --widget вкажіть додатний ідентифікатор у розділі налаштування віджетів.",
+    "--mode=settings cannot be combined with an installer operation": "Параметр --mode=settings не поєднується з операціями встановлення.",
+    "Updates are disabled for this invocation.": "Оновлення вимкнено для цього запуску.",
+    "Preselect native Firefox history animations in the installation wizard.": "Увімкнути в майстрі встановлення анімацію переходів в історії Firefox.",
+    "Firefox swipe options require the installation wizard": "Параметри жестів Firefox доступні лише в майстрі встановлення."
+}
+
+
 def wizard_translate(message, language):
     code = effective_language(language)
     if message in CATALOGS.get(code, {}):
         return CATALOGS[code][message]
+    if code == "uk" and message in _UK_LABELS:
+        return _UK_LABELS[message]
     return translate(message, code)

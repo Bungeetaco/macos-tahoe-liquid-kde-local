@@ -16,6 +16,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.networkmanagement as Network
 import org.kde.bluezqt as Bluetooth
 import org.kde.plasma.private.battery as Power
+import org.kde.plasma.private.batterymonitor as Profiles
 Item {
     id: view
     readonly property string contrastProfile: view.section === "NotificationsView.qml" ? "notifications.card"
@@ -59,16 +60,23 @@ Item {
             readonly property string name: model.Name || ""
         }
     }
+    // A joined Wi-Fi network wins over a cable, as in the menu bar item.
     readonly property var primaryConnection: {
+        let wired = null;
         for (let i = 0; i < activeConnections.count; ++i) {
             const connection = activeConnections.objectAt(i);
-            if (connection && connection.physical && connection.connected)
-                return {name: connection.name, wifi: connection.wifi};
+            if (!connection || !connection.physical || !connection.connected) continue;
+            if (connection.wifi) return {name: connection.name, wifi: true};
+            if (!wired) wired = {name: connection.name, wifi: false};
         }
-        return null;
+        return wired;
     }
     property var batteryState: nativeBattery
     Power.BatteryControlModel { id: nativeBattery }
+    // The battery tile shows the current Energy Mode.
+    property var energyProfiles: nativeEnergyProfiles
+    Profiles.PowerProfilesControl { id: nativeEnergyProfiles }
+    readonly property string energyProfile: energyProfiles.isPowerProfileDaemonInstalled ? energyProfiles.activeProfile : ""
     readonly property var surfaces: section === "" ? [surface(wifi),surface(bluetooth),surface(sharing),surface(overview),surface(mirroring),surface(darkMode),surface(screenshot),surface(battery),surface(media),surface(focus),surface(notifications),surface(settings),surface(display),surface(audio),surface(edit)] : [surface(detail)]
     property var backdrop: null
     property real rimProgress: 1
@@ -77,6 +85,17 @@ Item {
     readonly property color componentTint: {
         const bounds = view.mapToItem(null, grid.x, grid.y, grid.width,
                                       section === "" ? edit.y + edit.height - grid.y : detail.height);
+        // Control Center uses white labels. Keep them legible until KWin
+        // supplies the first sample and on desktops without the glass effect.
+        if (backdrop && view.Window.window?.fixedForeground?.a) {
+            backdrop.backdropRevision;
+            if (!view.Window.window.inkSettings.dynamicTinting || !backdrop.backdropAt(Qt.point(bounds.x, bounds.y)).a) {
+                // Even over white, limit the brightest channel to 0.44 for white text.
+                const fill = detail.fillColor;
+                const brightest = 1 - fill.a * (1 - Math.max(fill.r, fill.g, fill.b));
+                return Qt.rgba(0, 0, 0, 1 - 0.44 / Math.max(0.44, brightest));
+            }
+        }
         return Native.AdaptiveContrast.componentSurfaceTint(backdrop, view, detail.fillColor, bounds);
     }
     component PopupTile: ControlPopupTile {
@@ -116,8 +135,8 @@ Item {
             contentItem: ControlAction {
                 objectName: "connectionSummary"
                 text: view.primaryConnection && !view.primaryConnection.wifi ? i18n("Network") : i18n("Wi-Fi")
-                // macOS Tahoe keeps the Wi-Fi glyph on this tile whatever the link type.
-                symbol: "network-wireless"
+                // A cable connection shows the Ethernet glyph with its "Network" title.
+                symbol: view.primaryConnection && !view.primaryConnection.wifi ? "network-wired-symbolic" : "network-wireless"
                 active: !!view.primaryConnection
                 subtitle: view.primaryConnection ? (view.primaryConnection.wifi ? view.primaryConnection.name : i18n("Connected")) : i18n("Not connected")
                 disclosure: true
@@ -218,7 +237,13 @@ Item {
             objectName: "batteryTile"
             visible: view.showControl("showBattery") && view.batteryState.hasInternalBatteries
             Layout.fillWidth: false; Layout.preferredWidth: 63; Layout.minimumWidth: 0; Layout.preferredHeight: 63; padding: 0
-            contentItem: ControlAction { text: i18n("Battery"); symbol: "battery"; compact: true; onClicked: view.section = "BatteryView.qml" }
+            contentItem: ControlAction {
+                objectName: "batteryAction"
+                text: i18n("Battery"); compact: true
+                symbol: Style.energySymbol(view.energyProfile)
+                symbolTint: view.energyProfile === "power-saver" ? Style.lowPowerYellow : "transparent"
+                onClicked: view.section = "BatteryView.qml"
+            }
         }
         PopupTile {
             id: display
@@ -269,7 +294,23 @@ Item {
         visible: view.section !== ""
         cornerRadius: 18; padding: 8
         contentItem: ColumnLayout {
-            QQC.Button { visible: view.section !== "BluetoothView.qml" && view.section !== "WifiView.qml"; font.family: "SF Pro Text"; font.pixelSize: 13; text: i18n("Back"); icon.name: "go-previous"; flat: true; onClicked: view.section = "" }
+            QQC.AbstractButton {
+                id: back
+                visible: view.section !== "BluetoothView.qml" && view.section !== "WifiView.qml"
+                text: i18n("Back")
+                padding: 6
+                onClicked: view.section = ""
+                background: Rectangle { radius: 8; color: "white"; opacity: back.hovered || back.activeFocus ? 0.12 : 0 }
+                contentItem: RowLayout {
+                    Kirigami.Icon {
+                        source: "go-previous"
+                        implicitWidth: 16; implicitHeight: 16
+                        isMask: true
+                        color: backLabel.color
+                    }
+                    ControlLabel { id: backLabel; text: back.text }
+                }
+            }
             Loader { Layout.fillWidth: true; active: view.section !== ""; source: view.section; onLoaded: if (view.section === "EditControls.qml") item.preferences = view.preferences }
         }
     }

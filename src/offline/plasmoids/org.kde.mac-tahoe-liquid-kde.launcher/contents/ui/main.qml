@@ -48,7 +48,9 @@ PlasmoidItem {
             disconnectSource(source);
         }
     }
-    readonly property var dockButtonIcon: Plasmoid.icon
+    readonly property var dockButtonIcon: NativeLauncher.LauncherApplications.appsButtonIcon(
+        Plasmoid.configuration.icon, Plasmoid.configuration.useCustomButtonImage
+            ? Plasmoid.configuration.customButtonImage : "")
     readonly property rect workArea: {
         const screen = screenGeometry.width > 0 && screenGeometry.height > 0 ? screenGeometry
             : Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height);
@@ -57,14 +59,29 @@ PlasmoidItem {
             ? Qt.rect(screen.x + available.x, screen.y + available.y, available.width, available.height)
             : screen;
     }
-    // Reserve room below the search bar for the largest file preview. Typing,
-    // changing scope and waiting for the assistant must not move its anchor.
+    // Keep the bar above center while its results expand into the remaining space.
+    property string fileTag: ""
+    property string actionTag: ""
+    property string clipboardTag: ""
+    readonly property string contentViewMode: Plasmoid.configuration.showAllAppsInList ? "list"
+        : Plasmoid.configuration.showAllAppsInGrid ? "grid" : "auto"
+    function useContentList(applications) {
+        return contentViewMode === "list" || (contentViewMode === "auto" && !applications);
+    }
+    function setContentViewMode(mode) {
+        Plasmoid.configuration.showAllAppsInGrid = mode === "grid";
+        Plasmoid.configuration.showAllAppsInList = mode === "list";
+    }
+    readonly property real interfaceScale: Plasmoid.configuration.interfaceScale >= 125 ? 1.25 : 1
+    readonly property real availableLauncherWidth: Math.max(1, (workArea.width - 32) / interfaceScale)
     readonly property int maximumPreviewHeight: 621
-    readonly property point searchAnchor: Qt.point(
-        workArea.x + workArea.width / 2,
-        Math.round(workArea.y + Math.max(16, Math.min(workArea.height * 0.30,
-            workArea.height - maximumPreviewHeight - 16))))
-    readonly property int searchHeightLimit: Math.max(1, workArea.y + workArea.height - searchAnchor.y - 16)
+    // Reserve the largest page this entry point can show before opening the compact bar.
+    readonly property int previewHeight: spotlightWindow?.smartSearch ? maximumPreviewHeight : 620
+    readonly property int searchHeightLimit: Math.max(1, Math.min(workArea.height - 32,
+        Math.max(Math.round(previewHeight * interfaceScale),
+            spotlightWindow?.smartSearch ? 0 : (appsWindow?.gridHeight ?? 0))))
+    readonly property point searchAnchor: Qt.point(workArea.x + workArea.width / 2,
+        Math.round(workArea.y + (workArea.height - searchHeightLimit) / 2))
     readonly property FontMetrics categoryFont: FontMetrics {
         font.family: "SF Pro Text"
         font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.1
@@ -100,70 +117,75 @@ PlasmoidItem {
         outgoingWindow = null;
         incomingWindow = null;
         if (previous) previous.visible = false;
+        // The first Spotlight frame matches the outgoing tab. Releasing its
+        // dimensions runs the normal glass and button animations in reverse.
+        if (spotlightWindow?.returningFromApps)
+            spotlightWindow.returnFrame = Qt.size(0, 0);
     }
     function ensureAppsWindow() {
         if (!appsWindow) appsWindow = menuRepresentation.createObject(kicker);
     }
     function toggleDockApps(anchor) {
-        if (spotlightWindow?.browsing) spotlightWindow.leaveBrowser();
-        if (appsWindow) appsWindow.fromSpotlight = false;
         const app = Plasmoid.configuration.launcherApplication;
         if (app && NativeLauncher.LauncherApplications.open(app)) {
             if (spotlightWindow) spotlightWindow.visible = false;
+            if (appsWindow) appsWindow.visible = false;
+            return;
+        }
+        toggleLauncher(anchor);
+    }
+    readonly property bool siriEnabled: NativeLauncher.LauncherApplications.smartSearchOverride
+        ?? appsWindow?.goldenGateEdition ?? false
+    function toggleLauncher(anchor) {
+        if (appsWindow?.visible) {
+            appsWindow.visible = false;
+            return;
+        }
+        if (spotlightWindow?.visible) spotlightWindow.visible = false;
+        ensureAppsWindow();
+        if (!appsWindow) return;
+        appsWindow.dockAnchor = anchor || fullRepresentationItem || kicker;
+        appsWindow.visible = true;
+    }
+    function openFloatingSearch(smart) {
+        if (spotlightWindow?.visible && spotlightWindow.smartSearch === smart) {
+            spotlightWindow.visible = false;
             return;
         }
         ensureAppsWindow();
         if (!appsWindow) return;
-        const detached = NativeLauncher.LauncherApplications.detachedSearchEnabled(appsWindow.goldenGateEdition);
-        if (spotlightWindow?.visible) prepareSwitch(spotlightWindow, appsWindow);
-        toggleAppsWindow(anchor, detached);
+        if (appsWindow.visible) appsWindow.visible = false;
+        if (!spotlightWindow) spotlightWindow = spotlightComponent.createObject(kicker);
+        if (spotlightWindow) spotlightWindow.openSearch(smart);
     }
+    // Both the panel magnifier and Alt+Space invoke this shortcut.
     function toggleFloatingSearch() {
-        if (spotlightWindow?.visible) {
-            spotlightWindow.visible = false;
+        if (appsWindow?.visible && appsWindow.fromSpotlight) {
+            appsWindow.visible = false;
             return;
         }
-        openFloatingSearch();
+        openFloatingSearch(false);
     }
-    function openFloatingSearch(smartSearch) {
-        ensureAppsWindow();
-        if (!spotlightWindow) spotlightWindow = spotlightComponent.createObject(kicker);
-        if (!spotlightWindow || !appsWindow) return;
-        if (!spotlightWindow.browsing) prepareSwitch(appsWindow, spotlightWindow);
-        spotlightWindow.openSearch(smartSearch ??
-            NativeLauncher.LauncherApplications.smartSearchEnabled(appsWindow.goldenGateEdition));
-    }
-    function prepareSpotlightBrowser(clipboard) {
+    function prepareSpotlightBrowser(category) {
         if (outgoingWindow === appsWindow && incomingWindow === spotlightWindow) {
             outgoingWindow = null;
             incomingWindow = null;
         }
         appsWindow.fromSpotlight = true;
         appsWindow.smartSearch = spotlightWindow.smartSearch;
-        appsWindow.floatingSearch = spotlightWindow.smartSearch;
-        appsWindow.openBrowser(clipboard);
+        appsWindow.openBrowser(category);
     }
     function showSpotlightBrowser() {
-        if (!spotlightWindow.smartSearch) prepareSwitch(spotlightWindow, appsWindow);
-        appsWindow.visible = true;
-        if (spotlightWindow.smartSearch) spotlightWindow.inputField.forceActiveFocus();
+        if (spotlightWindow.smartSearch) {
+            spotlightWindow.inputField.forceActiveFocus();
+        } else {
+            prepareSwitch(spotlightWindow, appsWindow);
+            appsWindow.visible = true;
+        }
     }
     Component {
         id: spotlightComponent
         SpotlightWindow { }
-    }
-    function toggleAppsWindow(anchor, floatingSearch, smartSearch) {
-        ensureAppsWindow();
-        if (appsWindow) {
-            appsWindow.dockAnchor = anchor || fullRepresentationItem || kicker;
-            if (appsWindow.visible && appsWindow !== incomingWindow && appsWindow.floatingSearch === floatingSearch) {
-                appsWindow.visible = false;
-                return;
-            }
-            appsWindow.smartSearch = smartSearch ?? NativeLauncher.LauncherApplications.smartSearchEnabled(appsWindow.goldenGateEdition);
-            appsWindow.floatingSearch = floatingSearch;
-            appsWindow.visible = true;
-        }
     }
     readonly property bool usesAppsPin: NativeLauncher.DockMetrics.cells.some(cell =>
         cell.taskManager && cell.panelWindow && cell.panelWindow === dockCell.panelWindow
@@ -198,7 +220,9 @@ PlasmoidItem {
     property QtObject globalFavorites: rootModel.favoritesModel
     property QtObject systemFavorites: rootModel.systemFavoritesModel
 
-    Plasmoid.icon: Plasmoid.configuration.useCustomButtonImage ? Plasmoid.configuration.customButtonImage : Plasmoid.configuration.icon
+    // Plasma stores a string even when the Dock renders a file-backed QIcon.
+    Plasmoid.icon: Plasmoid.configuration.useCustomButtonImage && Plasmoid.configuration.customButtonImage
+        ? Plasmoid.configuration.customButtonImage : Plasmoid.configuration.icon
 
     function action_menuedit() {
         processRunner.runMenuEditor();
@@ -338,6 +362,7 @@ PlasmoidItem {
 
     Component.onCompleted: {
         //plasmoid.setAction("menuedit", i18n("Edit Applications..."));
+        ensureAppsWindow();
         NativeLauncher.LauncherApplications.registerSearchShortcut(kicker, i18n("Launchpad Search"));
         rootModel.refreshed.connect(reset);
 

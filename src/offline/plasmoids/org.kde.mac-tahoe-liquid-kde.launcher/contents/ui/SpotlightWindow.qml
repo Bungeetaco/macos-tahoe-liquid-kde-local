@@ -17,19 +17,23 @@ import org.kde.mac.tahoe.launcher as Native
 
 PlasmaCore.Dialog {
     id: popup
-    title: "mttkde-spotlight"
+    readonly property bool siriSurface: smartSearch && !previewing
+    title: siriSurface ? "mttkde-spotlight" : "mttkde-spotlight-content"
     type: PlasmaCore.Dialog.AppletPopup
     flags: Qt.WindowStaysOnTopHint
     location: PlasmaCore.Types.Floating
     backgroundHints: PlasmaCore.Dialog.NoBackground
-    hideOnWindowDeactivate: !browsing && kicker.outgoingWindow !== popup
+    hideOnWindowDeactivate: !kicker.appsWindow?.spotlightMenuOpen && !kicker.appsWindow?.browserMenuOpen && kicker.outgoingWindow !== popup
 
     property bool browsing: false
     readonly property alias inputField: input
+    readonly property alias browserContent: browserContent
     readonly property alias browserOptionsSlot: optionsSlot
     property bool smartSearch: false
     property bool choosing: false
     property int modeIndex: -1
+    property size returnFrame: Qt.size(0, 0)
+    readonly property bool returningFromApps: returnFrame.width > 0
     property bool openingBrowser: false
     onChoosingChanged: {
         modeIndex = -1;
@@ -52,10 +56,16 @@ PlasmaCore.Dialog {
                                   Qt.resolvedUrl(smartSearch ? "icons/actions.svg" : "icons/classic-actions.svg"), Qt.resolvedUrl("icons/ClipboardIcon.svg")]
     readonly property var modeIconSizes: [34, 26, 28, 25]
     property int barHeight: working ? 52 : conversation ? 36 : smartSearch ? 86 : 56
-    Behavior on barHeight { enabled: popup.visible; NumberAnimation { duration: kicker.switchDuration; easing.type: Easing.InOutCubic } }
-    readonly property size previewSize: smartSearch ? Qt.size(816, kicker.maximumPreviewHeight) : Qt.size(637, 620)
-    property real surfaceWidth: Math.min(workArea.width - 32, openingBrowser ? kicker.appsWindow.popupWidth : working ? workingContent.implicitWidth + 40 : previewing ? previewSize.width : chat ? 420 : smartSearch ? 520 : 640)
-    Behavior on surfaceWidth { enabled: popup.visible; NumberAnimation { duration: kicker.switchDuration; easing.type: Easing.InOutCubic } }
+    Behavior on barHeight { enabled: popup.visible; NumberAnimation { id: barResize; duration: kicker.switchDuration; easing.type: Easing.InOutCubic } }
+    readonly property size previewSize: Qt.size(smartSearch ? 816 : 637, kicker.previewHeight)
+    readonly property real uiScale: kicker.interfaceScale
+    readonly property real logicalHeightLimit: kicker.searchHeightLimit / uiScale
+    readonly property real targetSurfaceWidth: Math.min(kicker.availableLauncherWidth,
+        returningFromApps ? returnFrame.width / uiScale : openingBrowser || browsing ? kicker.appsWindow.popupWidth / uiScale
+        : working ? workingContent.implicitWidth + 106 : previewing ? previewSize.width
+        : chat ? 420 : smartSearch ? kicker.appsWindow.compactWidth : 640)
+    property real surfaceWidth: targetSurfaceWidth
+    Behavior on surfaceWidth { enabled: popup.visible; NumberAnimation { id: widthResize; duration: kicker.switchDuration; easing.type: Easing.InOutCubic } }
     // Both sets of controls use the trailing edge. Pass through zero opacity
     // before the other set appears, including when a switch is reversed.
     property real trailingControls: modeButtons ? 1 : browsing ? -1 : 0
@@ -67,12 +77,15 @@ PlasmaCore.Dialog {
     readonly property int modeButtonGap: Math.round(8 * chooserProgress)
     readonly property int modeButtonSize: Math.round(chooserProgress * Math.max(0,
         Math.min(barHeight, Math.floor((surfaceWidth - 96) / modes.length) - 8)))
-    readonly property bool canChooseMode: !openingBrowser && !browsing && !chat && !input.text && scope === Native.SpotlightModel.Everywhere
-    readonly property bool modeChooserVisible: choosing && canChooseMode
+    readonly property bool canChooseMode: !returningFromApps && !openingBrowser && !browsing && !chat && !input.text && scope === Native.SpotlightModel.Everywhere
+    readonly property bool modeChooserVisible: canChooseMode && (!smartSearch || choosing)
     readonly property bool modeMenu: modeChooserVisible && smartSearch
     readonly property bool modeButtons: modeChooserVisible && !smartSearch
+    onModeButtonsChanged: if (modeButtons) modeIndex = -1
     readonly property bool hasResults: !browsing && !chat && !modeMenu && (input.text.trim() !== "" || scope !== Native.SpotlightModel.Everywhere)
-    readonly property bool fileGrid: scope === Native.SpotlightModel.Files && !input.text.trim()
+    readonly property bool actionResults: scope === Native.SpotlightModel.Actions
+    readonly property bool browsingFiles: scope === Native.SpotlightModel.Files && !input.text.trim()
+    readonly property bool gridResults: scope !== Native.SpotlightModel.Everywhere && !kicker.useContentList(scope === Native.SpotlightModel.Applications)
     property bool showAllMatches: false
     readonly property bool smartQuery: !browsing && smartSearch && !chat && scope === Native.SpotlightModel.Everywhere && input.text.trim() !== ""
     readonly property bool questionOnly: smartQuery && !showAllMatches && matches.webOnly
@@ -80,20 +93,27 @@ PlasmaCore.Dialog {
     readonly property bool offerResults: (questionOnly || inlineAnswer) && !chat
     readonly property bool inlineAnswer: smartSearch && !showAllMatches && matches.calculation !== ""
     readonly property int filterHeight: filters.visible ? filters.y - popup.barHeight - popup.gap + filters.height : 0
-    readonly property int browseHeight: Math.max(0, Math.min(490, kicker.searchHeightLimit - barHeight - (smartSearch ? 11 : 0)))
-    readonly property int listHeight: smartSearch && fileGrid
-        ? Math.min(browseHeight, filterHeight + 2 * files.inset + files.headingHeight
-            + Math.ceil(files.count / files.columns) * files.cellHeight)
-        : (!input.text && (fileGrid || scope === Native.SpotlightModel.Actions))
+    readonly property int browseHeight: Math.max(0, Math.min(490, logicalHeightLimit - barHeight - (smartSearch ? 11 : 0)))
+    // Category pages reserve their browsing area even while results are empty or loading.
+    readonly property int listHeight: scope !== Native.SpotlightModel.Everywhere
         ? browseHeight : Math.min(browseHeight, Math.max(52, list.contentHeight + filterHeight + 16))
-    property int bodyHeight: openingBrowser ? Math.max(0, kicker.appsWindow.popupHeight - barHeight)
-        : working ? 0 : previewing ? Math.max(0, Math.min(previewSize.height, kicker.searchHeightLimit) - barHeight) : conversation ? Math.max(0, Math.min(600, kicker.searchHeightLimit) - barHeight) : inlineAnswer ? 58 : modeMenu ? 4 * 50 + 20 + (lastQuestion ? 62 : 0) : resultsPanel ? listHeight : 0
+    readonly property int modeMenuHeight: modes.length * 50 + 20 + (lastQuestion ? 62 : 0)
+    property int bodyHeight: returningFromApps ? Math.max(0, returnFrame.height / uiScale - barHeight)
+        : openingBrowser ? Math.max(0, kicker.appsWindow.popupHeight / uiScale - barHeight)
+        : browsing ? browseHeight : working ? 0 : previewing ? Math.max(0, Math.min(previewSize.height, logicalHeightLimit) - barHeight) : conversation ? Math.max(0, Math.min(600, logicalHeightLimit) - barHeight) : inlineAnswer ? 58 : modeMenu ? modeMenuHeight : resultsPanel ? listHeight : 0
     Behavior on bodyHeight {
         enabled: popup.visible
-        NumberAnimation { duration: kicker.switchDuration; easing.type: Easing.InOutCubic }
+        NumberAnimation { id: bodyResize; duration: kicker.switchDuration; easing.type: Easing.InOutCubic }
+    }
+    readonly property PageReveal pageReveal: PageReveal {
+        active: popup.visible
+        resizing: widthResize.running || bodyResize.running || barResize.running
+        onSwitchPage: page => popup.applyPage(page)
+        duration: Math.round(kicker.switchDuration / 2)
     }
     readonly property int gap: body.visible ? 11 : 0
-    readonly property Native.GlassSettings optics: Native.GlassSettings { component: "search" }
+    readonly property Native.GlassSettings appsOptics: Native.GlassSettings { component: "apps" }
+    readonly property Native.GlassSettings siriOptics: Native.GlassSettings { component: "search" }
     readonly property Native.ControlGlass glass: Native.ControlGlass {
         window: popup
         surfaces: {
@@ -107,7 +127,10 @@ PlasmaCore.Dialog {
             if (!popup.previewing && offerResults) regions.push({x: showResults.x, y: showResults.y, width: showResults.width, height: showResults.height, radius: showResults.height / 2});
             if (body.visible) regions.push(body.glassRegion);
             const origin = canvas.windowOrigin;
-            const windowRegions = regions.map(r => Object.assign({}, r, {x: r.x + origin.x, y: r.y + origin.y}));
+            const windowRegions = regions.map(r => Object.assign({}, r, {
+                x: r.x * uiScale + origin.x, y: r.y * uiScale + origin.y,
+                width: r.width * uiScale, height: r.height * uiScale, radius: r.radius * uiScale
+            }));
             if (!popup.smartSearch) return windowRegions;
             // Keep the native integer input mask just outside the antialiased edge.
             // Only the original regions receive blur; the gap stays transparent.
@@ -117,10 +140,6 @@ PlasmaCore.Dialog {
             })));
         }
     }
-    function browserPanelPosition(panelWidth, panelGap) {
-        const center = canvas.mapToGlobal(canvas.width / 2, barHeight);
-        return Qt.point(Math.round(center.x - panelWidth / 2), Math.round(center.y + panelGap));
-    }
     function position() {
         x = anchoredLeft;
         y = kicker.searchAnchor.y;
@@ -128,14 +147,19 @@ PlasmaCore.Dialog {
     function leaveBrowser() {
         if (!browsing) return;
         browsing = false;
-        kicker.appsWindow.visible = false;
+        kicker.appsWindow.fromSpotlight = false;
+        kicker.appsWindow.reset();
         input.clear();
     }
+    function returnFromApps(width, height) {
+        returnFrame = Qt.size(width, height);
+        openSearch(false);
+    }
     function openSearch(smart) {
+        previousPages = [];
         openingBrowser = false;
         leaveBrowser();
-        scopeChange.stop();
-        resultOpacity = 1;
+        pageReveal.cancel();
         smartSearch = smart;
         previewUrl = "";
         question = "";
@@ -149,18 +173,38 @@ PlasmaCore.Dialog {
         requestActivate();
         Qt.callLater(() => { position(); input.forceActiveFocus(); });
     }
+    property var previousPages: []
+    readonly property int sectionIndex: browsing ? (kicker.appsWindow.clipboardMode ? 3 : 0)
+        : scope === Native.SpotlightModel.Files ? 1 : scope === Native.SpotlightModel.Actions ? 2 : -1
+    function goBack() {
+        if (previewing) previewUrl = "";
+        else if (input.text.length) input.clear();
+        else {
+            const previous = previousPages.length ? previousPages[previousPages.length - 1] : -1;
+            previousPages = previousPages.slice(0, -1);
+            if (previous >= 0) pageReveal.navigate(previous);
+            else {
+                openSearch(smartSearch);
+                choosing = true;
+            }
+        }
+        input.forceActiveFocus();
+    }
     function choose(index) {
+        if (index !== sectionIndex && pageReveal.pendingPage < 0)
+            previousPages = previousPages.concat(sectionIndex);
+        pageReveal.navigate(index);
+    }
+    function applyPage(index) {
         openingBrowser = false;
-        scopeChange.stop();
-        resultOpacity = 1;
-        if (index === 0 || index === 3) {
+        previewUrl = "";
+        if (chat) { question = ""; matches.clearAnswer(); }
+        if (!smartSearch || index === 0 || index === 3) {
             browsing = smartSearch;
-            previewUrl = "";
-            if (chat) { question = ""; matches.clearAnswer(); }
             scope = Native.SpotlightModel.Everywhere;
             input.clear();
             updateSearch();
-            kicker.prepareSpotlightBrowser(index === 3);
+            kicker.prepareSpotlightBrowser(index);
             // Let the classic field grow into the destination while all four
             // circles retract. The first browser frame then replaces the field.
             openingBrowser = !smartSearch && chooserProgress > 0
@@ -175,32 +219,12 @@ PlasmaCore.Dialog {
             leaveBrowser();
             requestActivate();
         }
-        nextScope = index === 1 ? Native.SpotlightModel.Files : Native.SpotlightModel.Actions;
-        // Start growing the classic field as soon as the four bubbles retract,
-        // just as Applications and Clipboard do when opening their browser.
-        if (modeButtons || fromBrowser || kicker.incomingWindow === popup || kicker.switchDuration === 0) applyScope();
-        else if (nextScope !== scope || choosing || input.text) scopeChange.start();
-    }
-    property int nextScope: Native.SpotlightModel.Everywhere
-    property real resultOpacity: 1
-    readonly property real scopeContentOpacity: resultOpacity * (1 - chooserProgress)
-    function applyScope() {
         choosing = false;
         input.clear();
-        scope = nextScope;
+        scope = index === 1 ? Native.SpotlightModel.Files : Native.SpotlightModel.Actions;
         input.forceActiveFocus();
     }
-    readonly property SequentialAnimation scopeChange: SequentialAnimation {
-        NumberAnimation {
-            target: popup; property: "resultOpacity"; to: 0
-            duration: Math.round(kicker.switchDuration / 2); easing.type: Easing.InOutCubic
-        }
-        ScriptAction { script: popup.applyScope() }
-        NumberAnimation {
-            target: popup; property: "resultOpacity"; to: 1
-            duration: Math.round(kicker.switchDuration / 2); easing.type: Easing.InOutCubic
-        }
-    }
+    readonly property real scopeContentOpacity: 1 - chooserProgress
     function ask() {
         submitQuestion(input.text.trim());
     }
@@ -219,21 +243,33 @@ PlasmaCore.Dialog {
     }
     onScopeChanged: if (input) updateSearch()
     onVisibleChanged: if (!visible) {
+        returnFrame = Qt.size(0, 0);
         openingBrowser = false;
         leaveBrowser();
-        scopeChange.stop();
-        resultOpacity = 1;
+        pageReveal.cancel();
         matches.clearAnswer();
         matches.search("", Native.SpotlightModel.Everywhere);
     }
     // Plasma can reposition a floating dialog when its results change size.
-    readonly property int anchoredLeft: Math.round(kicker.searchAnchor.x - surfaceWidth / 2)
+    readonly property int anchoredLeft: Math.round(kicker.searchAnchor.x - surfaceWidth * uiScale / 2)
     onAnchoredLeftChanged: if (visible) position()
     onXChanged: if (visible && x !== anchoredLeft) position()
     onYChanged: if (visible && y !== kicker.searchAnchor.y) position()
-    onWorkAreaChanged: if (visible) position()
+    readonly property int anchoredTop: kicker.searchAnchor.y
+    onAnchoredTopChanged: if (visible) position()
 
-    mainItem: FocusScope {
+    mainItem: Item {
+        id: dialogSurface
+        width: Math.round(canvas.width * popup.uiScale)
+        height: kicker.searchHeightLimit
+        Layout.minimumWidth: canvas.classicResults ? Math.round(canvas.classicWidth * popup.uiScale) : 0
+        Layout.maximumWidth: canvas.classicResults ? Math.round(canvas.classicWidth * popup.uiScale) : Infinity
+    }
+    readonly property Item scaledContent: FocusScope {
+        parent: dialogSurface
+        focus: true
+        scale: popup.uiScale
+        transformOrigin: Item.TopLeft
         id: canvas
         readonly property point windowOrigin: {
             for (let item = canvas; item && item !== popup.contentItem; item = item.parent) {
@@ -245,27 +281,27 @@ PlasmaCore.Dialog {
         // opens, its content and native bounds must agree on the final width.
         readonly property bool classicResults: !popup.smartSearch && !popup.previewing
             && (popup.scope === Native.SpotlightModel.Files || popup.scope === Native.SpotlightModel.Actions)
-        readonly property int classicWidth: Math.max(1, Math.min(640, popup.workArea.width - 32))
-        Layout.minimumWidth: classicResults ? classicWidth : 0
-        Layout.maximumWidth: classicResults ? classicWidth : Infinity
+        readonly property real resultsWidth: classicResults ? classicWidth : popup.targetSurfaceWidth
+        readonly property int classicWidth: Math.max(1, Math.min(640, (popup.workArea.width - 32) / popup.uiScale))
         width: classicResults ? classicWidth : popup.surfaceWidth
         // Keep the native surface configured while result cards animate. The
         // glass and input regions above cover only the visible controls.
-        height: kicker.searchHeightLimit
+        height: popup.logicalHeightLimit
         readonly property int paintedHeight: popup.barHeight + popup.gap + popup.bodyHeight
             + (popup.offerResults ? showResults.topGap + showResults.height : 0)
         Native.SpotlightModel { id: matches }
         component SearchLabel: Text { font.family: popup.textFamily }
         component GlassPane: Item {
             id: pane
+            property Gradient surfaceGradient: null
             property bool capsule: false
             readonly property bool circularCorners: capsule || popup.smartSearch
             readonly property real power: popup.smartSearch ? 2.35 : 3.3
             property bool hovered: false
             property color rim: hovered ? "#58ffffff" : "#30ffffff"
-            readonly property real savedOpacity: popup.dark ? popup.optics.darkOpacity : popup.optics.lightOpacity
-            readonly property color bottomFill: LauncherGlass.base(savedOpacity)
-            property color topFill: popup.smartSearch ? LauncherGlass.top(bottomFill) : bottomFill
+            property Native.GlassSettings material: popup.appsOptics
+            readonly property real savedOpacity: popup.dark ? material.darkOpacity : material.lightOpacity
+            readonly property color fill: LauncherGlass.base(savedOpacity)
             property real rimWidth: popup.smartSearch ? 0.5 : 1
             property real radius: capsule ? Math.min(width, height) / 2 : 38
             readonly property var glassRegion: {
@@ -287,10 +323,8 @@ PlasmaCore.Dialog {
                     border.pixelAligned: !popup.smartSearch
                     border.width: pane.rimWidth
                     border.color: pane.rim
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: pane.topFill }
-                        GradientStop { position: 1; color: pane.bottomFill }
-                    }
+                    color: pane.fill
+                    gradient: pane.surfaceGradient
                 }
             }
             Component {
@@ -301,11 +335,7 @@ PlasmaCore.Dialog {
                         strokeWidth: pane.rimWidth
                         strokeColor: pane.rim
                         joinStyle: ShapePath.RoundJoin
-                        fillGradient: LinearGradient {
-                            x1: 0; y1: 0; x2: 0; y2: pane.height
-                            GradientStop { position: 0; color: pane.topFill }
-                            GradientStop { position: 1; color: pane.bottomFill }
-                        }
+                        fillColor: pane.fill
                         PathPolyline { path: popup.glass.cornerOutline(pane.width, pane.height, pane.radius, pane.power) }
                     }
                 }
@@ -314,23 +344,26 @@ PlasmaCore.Dialog {
 
         GlassPane {
             id: field
-            topFill: bottomFill
-            Rectangle {
-                anchors.fill: parent
-                z: 1
-                visible: popup.smartSearch
-                radius: field.radius
-                antialiasing: true
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.rgba(0.01, 0.01, 0.012, 0.94) }
-                    GradientStop { position: 0.48; color: Qt.rgba(0.055, 0.055, 0.062, 0.72) }
-                    GradientStop { position: 1; color: Qt.rgba(0.15, 0.15, 0.16, 0.32) }
-                }
+            surfaceGradient: popup.siriSurface ? siriInputGlass : popup.modeButtons ? inputGlass : null
+            readonly property Gradient siriInputGlass: Gradient {
+                orientation: Gradient.Vertical
+                GradientStop { position: 0; color: "black" }
+                GradientStop { position: 0.75; color: "transparent" }
             }
+            readonly property Gradient inputGlass: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(0.01, 0.01, 0.012, 0.86 + 0.12 * field.fill.a) }
+                GradientStop { position: 0.025; color: Qt.rgba(0.03, 0.03, 0.035, 0.36 + 0.16 * field.fill.a) }
+                GradientStop { position: 0.07; color: Qt.rgba(0.08, 0.08, 0.09, 0.025 + 0.06 * field.fill.a) }
+                GradientStop { position: 1; color: Qt.rgba(0.12, 0.12, 0.13, 0.06 + 0.12 * field.fill.a) }
+            }
+            material: popup.siriSurface ? popup.siriOptics : popup.appsOptics
             visible: !popup.previewing
             capsule: popup.smartSearch || popup.bodyHeight === 0
             radius: popup.chat ? Math.min(height / 2, 25) : capsule ? Math.min(width, height) / 2 : 38
-            width: canvas.width - buttons.count * (popup.modeButtonSize + popup.modeButtonGap)
+            width: popup.smartSearch && !popup.chat && !popup.previewing
+                ? Math.min(canvas.width, kicker.appsWindow.compactWidth)
+                : canvas.width - buttons.count * (popup.modeButtonSize + popup.modeButtonGap)
+            x: popup.smartSearch ? (canvas.width - width) / 2 : 0
             y: 0
             height: popup.chat || (!popup.smartSearch && !popup.browsing) ? popup.barHeight + popup.bodyHeight : popup.barHeight
 
@@ -339,6 +372,7 @@ PlasmaCore.Dialog {
             id: workingContent
             visible: popup.working
             anchors.centerIn: field
+            anchors.horizontalCenterOffset: -21
             spacing: 10
             Item {
                 width: 24; height: 24
@@ -383,7 +417,12 @@ PlasmaCore.Dialog {
                 rimWidth: popup.modeIndex === index ? 2 : 1
                 ControlsImpl.IconImage {
                     anchors.centerIn: parent
-                    width: Math.min(button.width, popup.modeIconSizes[button.index] * popup.chooserProgress); height: width
+                    width: popup.modeIconSizes[button.index]
+                    height: width
+                    scale: Math.min(popup.chooserProgress, button.width / width)
+                    fillMode: Image.PreserveAspectFit
+                    // The canvas supplies the launcher scale. Rasterize once at its final resolution.
+                    sourceSize.height: Math.ceil(height * popup.uiScale)
                     source: popup.icons[button.index]
                     color: "white"
                 }
@@ -401,20 +440,29 @@ PlasmaCore.Dialog {
         }
         GlassPane {
             id: body
-            visible: !popup.previewing && popup.smartSearch && (popup.modeMenu || popup.resultsPanel || popup.inlineAnswer) && popup.bodyHeight > 0
+            visible: popup.smartSearch && !popup.chat && !popup.previewing && popup.bodyHeight > 0
             y: popup.barHeight + popup.gap
             width: canvas.width
             height: popup.bodyHeight
             radius: Math.min(38, width / 2, height / 2)
         }
         Item {
+            id: browserContent
+            anchors.fill: body
+            visible: popup.browsing
+            opacity: popup.pageReveal.progress
+            enabled: opacity > 0
+            clip: true
+        }
+        Item {
             id: optionsSlot
-            opacity: Math.max(0, -popup.trailingControls)
-            visible: popup.browsing && opacity > 0
+            opacity: popup.pageReveal.progress
+            visible: popup.smartSearch
             anchors.right: field.right
-            anchors.rightMargin: popup.smartSearch ? 23 : 12
-            width: 36
-            height: popup.barHeight
+            anchors.rightMargin: popup.previewing ? 56 : popup.conversation ? 19 : kicker.categorySideInset
+            width: popup.browsing && kicker.appsWindow?.clipboardMode ? 76 : 36
+            y: popup.conversation ? inputRow.y : 0
+            height: popup.previewing ? 40 : popup.barHeight
             z: 2
         }
         Item {
@@ -422,7 +470,7 @@ PlasmaCore.Dialog {
             Keys.priority: Keys.AfterItem
             Keys.forwardTo: popup.browsing ? [kicker.appsWindow.browserKeyTarget] : []
             opacity: popup.previewing || popup.working ? 0 : popup.conversation ? Math.min(1, Math.max(0, (canvas.paintedHeight - 96) / 64)) : 1
-            x: popup.conversation ? 18 : 0
+            x: popup.conversation ? 18 : field.x
             y: popup.conversation ? canvas.paintedHeight - height - 16 : field.y
             width: popup.conversation ? canvas.width - 2 * x : field.width
             height: popup.barHeight
@@ -432,34 +480,34 @@ PlasmaCore.Dialog {
                 color: "#24000000"; border.color: "#50ffffff"
                 border.width: 0.5; border.pixelAligned: false
             }
-            HoverHandler {
-                onHoveredChanged: if (hovered && !popup.smartSearch && popup.canChooseMode) popup.choosing = true
-            }
-            ControlsImpl.IconImage {
+            SectionBackButton {
                 id: leading
-                visible: popup.browsing || !popup.smartSearch || popup.scope !== Native.SpotlightModel.Everywhere
-                anchors.left: parent.left; anchors.leftMargin: popup.smartSearch ? 30 : classicMagnifier ? 18 : 15
+                z: 1
+                enabled: !magnifier && popup.pageReveal.progress === 1
+                onClicked: popup.goBack()
+                opacity: popup.pageReveal.progress
+                visible: !popup.chat && !popup.working
+                anchors.left: parent.left; anchors.leftMargin: popup.smartSearch ? kicker.categorySideInset : magnifier ? 18 : 15
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property bool classicMagnifier: !popup.smartSearch && !popup.browsing && popup.scope === Native.SpotlightModel.Everywhere
-                width: classicMagnifier ? 28 : !popup.browsing && popup.scope === Native.SpotlightModel.Everywhere ? 34 : !popup.smartSearch && popup.scope === Native.SpotlightModel.Actions ? 32 : 29; height: width
-                source: classicMagnifier ? Qt.resolvedUrl("../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/symbols/mttkde-control-search.svg")
+                readonly property bool magnifier: !popup.browsing && popup.scope === Native.SpotlightModel.Everywhere
+                width: magnifier ? 28 : !popup.smartSearch && popup.scope === Native.SpotlightModel.Actions ? 32 : 29
+                height: width
+                source: magnifier ? Qt.resolvedUrl("../../../org.kde.mac-tahoe-liquid-kde.controlcenter/contents/ui/symbols/mttkde-control-search.svg")
                         : popup.browsing ? popup.icons[kicker.appsWindow.clipboardMode ? 3 : 0]
-                        : popup.scope === Native.SpotlightModel.Files ? popup.icons[1]
-                        : popup.scope === Native.SpotlightModel.Actions ? popup.icons[2] : ""
-                name: !classicMagnifier && !popup.browsing && popup.scope === Native.SpotlightModel.Everywhere ? "search" : ""
-                color: "white"
+                        : popup.scope === Native.SpotlightModel.Files ? popup.icons[1] : popup.icons[2]
             }
             Controls.TextField {
                 id: input
+                opacity: popup.pageReveal.progress
                 anchors.fill: parent
                 readOnly: popup.working
                 leftPadding: popup.conversation ? 14 : popup.smartSearch ? 72 : 60
-                rightPadding: popup.conversation ? 42 : popup.smartSearch ? 70 : popup.browsing ? 54 : 16
+                rightPadding: popup.conversation ? 86 : popup.smartSearch ? 114 : popup.browsing ? 54 : 16
                 topPadding: 0; bottomPadding: 0
                 background: null
                 color: popup.ink
                 placeholderTextColor: "#dadddf"
-                placeholderText: popup.browsing ? popup.modes[kicker.appsWindow.clipboardMode ? 3 : 0] : popup.chat ? i18n("Ask a follow-up")
+                placeholderText: popup.browsing && kicker.appsWindow.clipboardMode ? popup.modes[3] : popup.chat ? i18n("Ask a follow-up")
                     : popup.scope === Native.SpotlightModel.Files ? popup.modes[1]
                     : popup.scope === Native.SpotlightModel.Actions ? popup.modes[2]
                     : popup.smartSearch ? i18n("Search or Ask") : i18n("Spotlight Search")
@@ -493,9 +541,9 @@ PlasmaCore.Dialog {
                         return;
                     }
                     if (popup.previewing && (event.key === Qt.Key_Escape || event.key === Qt.Key_Space)) popup.previewUrl = "";
-                    else if ((event.key === Qt.Key_Space && (list.keyboardSelection || popup.fileGrid))
+                    else if ((event.key === Qt.Key_Space && (list.keyboardSelection || (popup.gridResults && popup.browsingFiles)))
                              || (event.key === Qt.Key_Y && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)))) {
-                        const url = matches.fileAt(popup.fileGrid ? files.currentIndex : list.currentIndex);
+                        const url = matches.fileAt(popup.gridResults ? files.currentIndex : list.currentIndex);
                         if (!url.toString()) return;
                         popup.previewUrl = url;
                     } else if (n >= 0 && n < 4 && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) popup.choose(n);
@@ -507,40 +555,57 @@ PlasmaCore.Dialog {
                         if (popup.chat) { popup.question = ""; matches.clearAnswer(); input.clear(); }
                         else if (input.text.length) input.clear();
                         else if (popup.scope !== Native.SpotlightModel.Everywhere) popup.scope = Native.SpotlightModel.Everywhere;
-                        else if (popup.modeChooserVisible) popup.choosing = false;
+                        else if (popup.modeMenu) popup.choosing = false;
                         else popup.visible = false;
                     } else if ((event.key === Qt.Key_Right || event.key === Qt.Key_Down) && popup.canChooseMode) popup.choosing = true;
-                    else if (event.key === Qt.Key_Down) { popup.showAllMatches = true; if (popup.fileGrid) files.moveCurrentIndexDown(); else list.incrementCurrentIndex(); list.keyboardSelection = true; }
-                    else if (event.key === Qt.Key_Up) { if (popup.fileGrid) files.moveCurrentIndexUp(); else list.decrementCurrentIndex(); list.keyboardSelection = true; }
+                    else if (event.key === Qt.Key_Down) { popup.showAllMatches = true; if (popup.gridResults) files.moveCurrentIndexDown(); else list.incrementCurrentIndex(); list.keyboardSelection = true; }
+                    else if (popup.gridResults && !input.text && event.key === Qt.Key_Left) { files.moveCurrentIndexLeft(); list.keyboardSelection = true; }
+                    else if (popup.gridResults && !input.text && event.key === Qt.Key_Right) { files.moveCurrentIndexRight(); list.keyboardSelection = true; }
+                    else if (event.key === Qt.Key_Up) { if (popup.gridResults) files.moveCurrentIndexUp(); else list.decrementCurrentIndex(); list.keyboardSelection = true; }
                     else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         if (popup.smartSearch && popup.scope === Native.SpotlightModel.Everywhere
                             && (popup.chat || (!list.keyboardSelection && (matches.searchPending || list.count === 0 || matches.webOnly || list.currentItem?.webResult)))) popup.ask();
-                        else if (matches.activate(popup.fileGrid ? files.currentIndex : list.currentIndex)) popup.visible = false;
+                        else if (filters.viewModel.activate(popup.gridResults ? files.currentIndex : list.currentIndex)) popup.visible = false;
                     } else return;
                     event.accepted = true;
                 }
             }
             ControlsImpl.IconImage {
-                visible: !popup.browsing && popup.smartSearch && !popup.working && popup.scope === Native.SpotlightModel.Everywhere && (!popup.chat || input.text.length > 0)
-                anchors.right: parent.right; anchors.rightMargin: popup.conversation ? 10 : 32
+                visible: (!popup.browsing || !kicker.appsWindow.clipboardMode) && popup.smartSearch && !popup.working && popup.scope === Native.SpotlightModel.Everywhere && (!popup.chat || input.text.length > 0)
+                anchors.right: parent.right; anchors.rightMargin: popup.conversation ? 46 : 76
                 anchors.verticalCenter: parent.verticalCenter
                 width: popup.conversation ? 22 : 28; height: width
                 name: input.text ? "go-up-symbolic" : "audio-input-microphone-symbolic"
-                color: "white"; opacity: askPointer.hovered ? 1 : .85
+                color: "white"; opacity: popup.pageReveal.progress * (askPointer.hovered ? 1 : .85)
                 HoverHandler { id: askPointer }
-                TapHandler { onTapped: if (input.text) popup.ask(); else popup.choosing = !popup.choosing }
+                TapHandler {
+                    onTapped: {
+                        const question = input.text.trim();
+                        if (popup.browsing) popup.leaveBrowser();
+                        if (question) popup.submitQuestion(question);
+                        else popup.choosing = !popup.choosing;
+                    }
+                }
             }
         }
+        Item {
+            id: pageContents
+            anchors.fill: parent
+            opacity: popup.pageReveal.progress
+            enabled: opacity > 0
+        }
         Column {
-            y: body.y + 10; x: 8
-            width: canvas.width - 16
-            visible: popup.modeMenu
-            opacity: popup.resultOpacity
+            parent: pageContents
+            y: body.y + 10; x: kicker.categorySideInset
+            width: canvas.width - 2 * x
+            visible: popup.modeMenu && !bodyResize.running && popup.bodyHeight === popup.modeMenuHeight
             Controls.ItemDelegate {
                 visible: popup.lastQuestion.length > 0
                 hoverEnabled: true
                 onHoveredChanged: if (hovered) popup.modeIndex = -1
                 width: parent.width; height: visible ? 62 : 0
+                leftInset: 0
+                rightInset: 0
                 leftPadding: 24
                 rightPadding: 24
                 text: popup.lastQuestion
@@ -568,6 +633,8 @@ PlasmaCore.Dialog {
                     width: parent.width; height: 50
                     hoverEnabled: true
                     onHoveredChanged: if (hovered) popup.modeIndex = index
+                    leftInset: 0
+                    rightInset: 0
                     leftPadding: 20
                     rightPadding: 58
                     background: Rectangle { radius: 10; color: popup.modeIndex === index ? "#28ffffff" : "transparent" }
@@ -588,26 +655,19 @@ PlasmaCore.Dialog {
                 }
             }
         }
-        ListView {
+        ResultTags {
+            parent: pageContents
             id: filters
+            results: matches
+            scope: popup.scope
             opacity: popup.scopeContentOpacity
-            x: kicker.categorySideInset + (classicFiles ? 4 : 0)
-            y: popup.barHeight + popup.gap + (popup.smartSearch && popup.fileGrid ? kicker.siriCategoryTopInset : kicker.categoryTopInset)
-            width: canvas.width - 2 * x
-            height: kicker.categoryHeight
-            visible: !popup.previewing && popup.resultsPanel && !popup.inlineAnswer && (classicFiles || matches.filters.length > 0) && popup.scope !== Native.SpotlightModel.Actions
-            orientation: ListView.Horizontal; spacing: popup.smartSearch && popup.fileGrid ? kicker.siriCategorySpacing : kicker.categorySpacing; clip: true
-            // Keep the Tahoe format bar useful when the recent files have few extensions.
-            readonly property bool classicFiles: popup.fileGrid && !popup.smartSearch
-            readonly property var commonFormats: ["PDF", "TXT", "PNG", "JPG", "DOCX", "XLSX", "CSV", "MD", "ZIP"]
-            model: classicFiles ? [...new Set([...matches.filters, ...commonFormats])] : matches.filters
-            delegate: CategoryPill {
-                required property string modelData
-                text: modelData
-                width: filters.classicFiles ? Math.max(implicitWidth, (filters.width - 4 * filters.spacing) / 5) : implicitWidth
-                selected: matches.selectedFilter === modelData
-                onClicked: { matches.selectedFilter = matches.selectedFilter === modelData ? "" : modelData; input.forceActiveFocus(); }
-            }
+            x: kicker.categorySideInset
+            y: popup.barHeight + popup.gap + (popup.smartSearch ? kicker.siriCategoryTopInset : kicker.categoryTopInset)
+            width: canvas.resultsWidth - 2 * x
+            spacing: popup.smartSearch ? kicker.siriCategorySpacing : kicker.categorySpacing
+            visible: !popup.previewing && popup.resultsPanel && !popup.inlineAnswer && (filters.files || filters.actions || matches.filters.length > 0)
+            readonly property bool classicFiles: popup.browsingFiles && !popup.smartSearch
+            onRefocus: input.forceActiveFocus()
         }
         component FileTile: Controls.AbstractButton {
             id: tile
@@ -617,6 +677,8 @@ PlasmaCore.Dialog {
             required property string fileName
             property bool marked: false
             property bool suggestion: false
+            leftInset: 0
+            rightInset: 0
             width: files.cellWidth; height: files.cellHeight
             padding: 4
             hoverEnabled: true
@@ -629,37 +691,40 @@ PlasmaCore.Dialog {
                 color: (list.keyboardSelection ? tile.marked : tile.hovered)
                     ? "#38ffffff" : "transparent"
             }
-            contentItem: Column {
-                spacing: popup.smartSearch ? 6 : 4
-                Item {
-                    anchors.horizontalCenter: parent.horizontalCenter; width: popup.smartSearch ? 48 : Math.min(72, files.cellWidth - 8); height: width
+            contentItem: LauncherGridTileContent {
+                smartSurface: popup.smartSearch
+                title: tile.fileName
+                textColor: popup.ink
+                fontFamily: popup.textFamily
+                preview: Item {
                     Native.FilePreview { id: thumbnail; anchors.fill: parent; source: tile.fileUrl }
                     LauncherIcon {
                         anchors.fill: parent
                         visible: !thumbnail.ready
+                        applicationIcon: popup.actionResults
                         source: tile.fileIcon
                     }
                 }
-                SearchLabel { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: tile.fileName; color: popup.ink; wrapMode: Text.WrapAnywhere; maximumLineCount: 2; elide: Text.ElideRight; font.pixelSize: 12 }
             }
-            onClicked: if (matches.activate(tile.fileRow)) popup.visible = false
+            onClicked: if (filters.viewModel.activate(tile.fileRow)) popup.visible = false
             // The canvas outlives the result delegate while another app reads the drop.
-            DragHandler { target: null; onActiveChanged: if (active) dragHelper.startDrag(canvas, tile.fileUrl, tile.fileIcon) }
+            DragHandler { enabled: tile.fileUrl.toString().length > 0; target: null; onActiveChanged: if (active) dragHelper.startDrag(canvas, tile.fileUrl, tile.fileIcon) }
         }
         GridView {
+            parent: pageContents
             id: files
             opacity: popup.scopeContentOpacity
-            visible: !popup.previewing && popup.fileGrid
+            visible: !popup.previewing && popup.resultsPanel && popup.gridResults && !popup.inlineAnswer
             readonly property int inset: popup.smartSearch ? 20 : 8
             readonly property int columns: popup.smartSearch ? 4 : 5
             readonly property int headingHeight: popup.smartSearch ? 30 : 25
-            x: popup.smartSearch ? inset : kicker.categorySideInset
+            x: filters.x
             y: popup.barHeight + popup.gap + popup.filterHeight + inset
-            width: canvas.width - 2 * x
+            width: canvas.resultsWidth - 2 * x
             height: Math.max(0, popup.bodyHeight - popup.filterHeight - 2 * inset)
             cellWidth: width / columns
             cellHeight: popup.smartSearch ? 92 : 126; clip: true
-            model: popup.fileGrid ? matches : null
+            model: visible ? filters.viewModel : null
             header: Column {
                 id: fileHeader
                 onHeightChanged: if (filters.classicFiles) Qt.callLater(files.positionViewAtBeginning)
@@ -687,6 +752,7 @@ PlasmaCore.Dialog {
                 Rectangle { visible: parent.suggestions.length > 0; width: parent.width; height: 1; color: "#30ffffff" }
                 SearchLabel {
                     height: files.headingHeight
+                    visible: popup.browsingFiles
                     text: i18n("Recents"); color: popup.ink; font.bold: true
                 }
             }
@@ -694,19 +760,15 @@ PlasmaCore.Dialog {
                 required property var model
                 required property int index
                 fileRow: index
-                fileUrl: model.url
+                fileUrl: model.fileResult ? model.url : ""
                 fileIcon: model.decoration
                 fileName: model.display
                 marked: GridView.isCurrentItem
             }
-            SearchLabel {
-                anchors.centerIn: parent
-                visible: filters.classicFiles && !files.count && !matches.searchPending
-                text: i18n("No matches")
-                color: popup.ink
-            }
+
         }
         Controls.AbstractButton {
+            parent: pageContents
             id: showResults
             visible: popup.offerResults
             anchors.horizontalCenter: parent.horizontalCenter
@@ -718,8 +780,11 @@ PlasmaCore.Dialog {
             onClicked: { popup.showAllMatches = true; input.forceActiveFocus(); }
         }
         Controls.AbstractButton {
+            parent: pageContents
             id: calculation
-            x: 20; y: body.y; width: canvas.width - 40; height: body.height
+            leftInset: 0
+            rightInset: 0
+            x: kicker.categorySideInset; y: body.y; width: canvas.width - 2 * x; height: body.height
             visible: popup.inlineAnswer
             hoverEnabled: true
             background: Rectangle { radius: 12; color: calculation.hovered ? "#38ffffff" : "#26ffffff" }
@@ -728,17 +793,18 @@ PlasmaCore.Dialog {
                 SearchLabel { text: input.text + " ="; color: popup.ink; opacity: .65; font.pixelSize: 11 }
                 SearchLabel { text: matches.calculation; color: popup.ink; font.pixelSize: 16 }
             }
-            onClicked: if (matches.activate(0)) popup.visible = false
+            onClicked: if (filters.viewModel.activate(0)) popup.visible = false
         }
         ListView {
+            parent: pageContents
             id: list
             opacity: popup.scopeContentOpacity
-            visible: !popup.previewing && popup.resultsPanel && !popup.fileGrid && !popup.inlineAnswer
+            visible: !popup.previewing && popup.resultsPanel && !popup.gridResults && !popup.inlineAnswer
             readonly property int topInset: popup.smartSearch && popup.scope === Native.SpotlightModel.Actions ? 15 : 8
-            y: popup.barHeight + popup.gap + popup.filterHeight + topInset; x: 8
-            width: canvas.width - 16
+            y: popup.barHeight + popup.gap + popup.filterHeight + topInset; x: filters.x
+            width: filters.width
             height: Math.max(0, popup.bodyHeight - popup.filterHeight - topInset - 8)
-            model: matches
+            model: popup.gridResults ? null : filters.viewModel
             clip: true
             property bool keyboardSelection: false
             onCountChanged: { currentIndex = count ? 0 : -1; keyboardSelection = false; }
@@ -760,6 +826,8 @@ PlasmaCore.Dialog {
                 required property bool webResult
                 required property bool fileResult
                 readonly property bool classicCalculation: !popup.smartSearch && matches.calculation !== ""
+                leftInset: 0
+                rightInset: 0
                 width: list.width
                 height: classicCalculation ? (index === 0 ? 64 : 56) : 42
                 hoverEnabled: true
@@ -771,7 +839,7 @@ PlasmaCore.Dialog {
                         width: 26
                         height: parent.height
                         source: row.decoration
-                        applicationIcon: row.model.applicationIcon
+                        applicationIcon: popup.actionResults || row.model.applicationIcon
                     }
                     Column {
                         width: parent.width - 48
@@ -780,19 +848,24 @@ PlasmaCore.Dialog {
                         SearchLabel { text: row.description || row.group; width: parent.width; color: popup.ink; opacity: .65; elide: Text.ElideMiddle; font.pixelSize: 11 }
                     }
                 }
-                onClicked: if (matches.activate(index)) popup.visible = false
+                onClicked: if (filters.viewModel.activate(index)) popup.visible = false
                 DragHandler {
                     target: null
                     enabled: row.url.toString().length > 0
                     onActiveChanged: if (active) dragHelper.startDrag(canvas, row.url, row.decoration)
                 }
             }
-            SearchLabel {
-                anchors.centerIn: parent; visible: !list.count && !matches.searchPending && popup.resultsPanel
-                text: i18n("No matches"); color: popup.ink; opacity: .65
-            }
+        }
+        SearchEmptyState {
+            parent: pageContents
+            anchors.fill: popup.gridResults ? files : list
+            visible: popup.gridResults ? files.visible && !files.count && !matches.searchPending
+                : list.visible && !list.count && !matches.searchPending
+            ink: popup.ink
+            opacity: popup.scopeContentOpacity
         }
         Controls.AbstractButton {
+            parent: pageContents
             id: closeChat
             visible: popup.conversation
             x: 16; y: 16; width: 32; height: width
@@ -802,6 +875,7 @@ PlasmaCore.Dialog {
             onClicked: popup.visible = false
         }
         SearchLabel {
+            parent: pageContents
             visible: popup.conversation
             x: closeChat.x + closeChat.width + 10
             width: canvas.width - 2 * x
@@ -812,6 +886,7 @@ PlasmaCore.Dialog {
             color: "#c9c9cc"
         }
         Controls.ScrollView {
+            parent: pageContents
             id: chatScroll
             visible: popup.conversation
             x: 30; y: 78; width: canvas.width - 60; height: Math.max(0, inputRow.y - y - 16)
@@ -833,9 +908,29 @@ PlasmaCore.Dialog {
                     font.pixelSize: 15
                 }
                 Controls.Button {
-                    font.family: popup.textFamily
+                    id: assistanceSettings
                     visible: matches.answerError.length > 0
                     text: i18n("AI Assistance Settings")
+                    font.family: popup.textFamily
+                    horizontalPadding: 12
+                    verticalPadding: 5
+                    width: Math.min(implicitWidth, parent.width)
+                    contentItem: Text {
+                        text: assistanceSettings.text
+                        font: assistanceSettings.font
+                        color: popup.ink
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                        renderType: GraphicsInfo.api === GraphicsInfo.Software ? Text.QtRendering : Text.CurveRendering
+                    }
+                    background: Rectangle {
+                        radius: Math.min(10, height / 2)
+                        antialiasing: true
+                        color: assistanceSettings.down ? "#48ffffff" : assistanceSettings.hovered ? "#38ffffff" : "#24ffffff"
+                        border.width: assistanceSettings.visualFocus ? 1 : 0
+                        border.color: popup.ink
+                    }
                     onClicked: { popup.visible = false; Native.SettingsRoute.open("siri"); }
                 }
             }
@@ -847,19 +942,24 @@ PlasmaCore.Dialog {
             height: canvas.paintedHeight
             radius: 16
             MouseArea { anchors.fill: parent }
-            SearchLabel {
-                x: 18; y: 12; width: parent.width - 68; height: 26
-                text: decodeURIComponent(popup.previewUrl.toString().split("/").pop())
-                color: popup.ink; font.bold: true; elide: Text.ElideMiddle
+            Item {
+                anchors.fill: parent
+                opacity: popup.pageReveal.progress
+                enabled: opacity > 0
+                SearchLabel {
+                    x: 18; y: 12; width: parent.width - 114; height: 26
+                    text: decodeURIComponent(popup.previewUrl.toString().split("/").pop())
+                    color: popup.ink; font.bold: true; elide: Text.ElideMiddle
+                }
+                Controls.ToolButton { anchors.right: parent.right; anchors.rightMargin: 12; text: "×"; Accessible.name: i18n("Close"); onClicked: popup.previewUrl = "" }
+                Native.FilePreview { id: preview; x: 16; y: 42; width: parent.width - 32; height: parent.height - 58; source: popup.previewUrl }
+                Controls.ScrollView {
+                    visible: preview.textPreview.length > 0
+                    anchors.fill: preview
+                    Controls.TextArea { font.family: popup.textFamily; text: preview.textPreview; textFormat: TextEdit.PlainText; readOnly: true; wrapMode: TextEdit.Wrap; color: popup.ink; background: null }
+                }
+                SearchLabel { visible: !preview.ready && !preview.textPreview; anchors.centerIn: parent; text: i18n("Preview unavailable"); color: popup.ink }
             }
-            Controls.ToolButton { anchors.right: parent.right; anchors.rightMargin: 12; text: "×"; Accessible.name: i18n("Close"); onClicked: popup.previewUrl = "" }
-            Native.FilePreview { id: preview; x: 16; y: 42; width: parent.width - 32; height: parent.height - 58; source: popup.previewUrl }
-            Controls.ScrollView {
-                visible: preview.textPreview.length > 0
-                anchors.fill: preview
-                Controls.TextArea { font.family: popup.textFamily; text: preview.textPreview; textFormat: TextEdit.PlainText; readOnly: true; wrapMode: TextEdit.Wrap; color: popup.ink; background: null }
-            }
-            SearchLabel { visible: !preview.ready && !preview.textPreview; anchors.centerIn: parent; text: i18n("Preview unavailable"); color: popup.ink }
         }
     }
 }

@@ -20,7 +20,7 @@ import re
 import sysconfig
 from pathlib import Path
 
-from utils import run_user
+from utils import check_cancelled, run_user
 
 
 class Qt6PathsMissing(RuntimeError):
@@ -98,6 +98,12 @@ def _compatibility_parents() -> tuple[str, ...]:
     if "artix" in (current_distro(), *parents) and "arch" not in parents:
         return (*parents, "arch")
     return parents
+
+
+def native_firefox_roots() -> tuple[Path, ...]:
+    """System package locations only. Never derive privileged writes from PATH."""
+    return tuple(Path(base) / name for base in ("/usr/lib", "/usr/lib64", "/opt")
+                 for name in ("firefox", "firefox-esr"))
 
 
 def plymouth_use_simpledrm() -> bool:
@@ -861,6 +867,17 @@ _PACKAGE_MAP: dict[str, dict[str, str]] = {
         "alpine":   "qt6-qtdeclarative-dev",
         "void":     "qt6-declarative-devel",
     },
+    # The base bindings can open the wizard without providing QQuickWidget.
+    "pyqt6-quick": {
+        "arch": "python-pyqt6",
+        "debian": "python3-pyqt6.qtquick",
+        "ubuntu": "python3-pyqt6.qtquick",
+        "neon": "python3-pyqt6.qtquick",
+        "fedora": "python3-pyqt6",
+        "rhel": "python3-pyqt6",
+        "centos": "python3-pyqt6",
+        "opensuse": "python3-qt6",
+    },
     "qt6-folderlistmodel-qml": {
         "arch": "qt6-declarative",
         "debian": "qml6-module-qt-labs-folderlistmodel",
@@ -1133,6 +1150,15 @@ _PACKAGE_MAP: dict[str, dict[str, str]] = {
         "opensuse": "plasma6-pa",
         "alpine": "plasma-pa",
         "void": "plasma-pa"
+    },
+    "plasma-battery-qml": {
+        "arch": "plasma-workspace",
+        "debian": "plasma-workspace",
+        "ubuntu": "plasma-workspace",
+        "fedora": "plasma-workspace",
+        "rhel": "plasma-workspace",
+        "centos": "plasma-workspace",
+        "opensuse": "plasma6-workspace",
     },
     "plasma-power-qml": {
         "arch": "powerdevil",
@@ -1581,6 +1607,76 @@ def _package_version_query_builder():
     if any(name in ("debian", "ubuntu") for name in family):
         return lambda pkg: ["dpkg-query", "-W", "-f=${Version}\n", pkg]
     return None
+
+
+def _installed_package_batch(packages: list[str]) -> set[str] | None:
+    """Query one snapshot, or defer to the individual probes on unsupported/error paths."""
+    debian = is_debian_family()
+    if debian:
+        native = _run_query(["dpkg", "--print-architecture"])
+        if not native:
+            return None
+        cmd = ["dpkg-query", "-W", "-f=${Package}\t${Architecture}\t${db:Status-Status}\n", *packages]
+    elif "arch" in (current_distro(), *_compatibility_parents()):
+        cmd = ["pacman", "-Qq", *packages]
+    else:
+        # RPM dependencies can be capabilities, not just package names.
+        return None
+    check_cancelled()
+    try:
+        result = run_user(cmd, check=False, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    # Both commands return 1 for a mix of known and missing packages.
+    if result.returncode not in (0, 1) or not result.stdout.strip():
+        return None
+    rows = result.stdout.splitlines()
+    if not debian:
+        installed = set(rows)
+        if not installed.issubset(packages) or (result.returncode == 0 and installed != set(packages)):
+            return None
+        return installed
+
+    requested = {pkg.partition(":")[0] for pkg in packages}
+    reported = set()
+    configured = set()
+    for row in rows:
+        fields = row.split("\t")
+        if len(fields) != 3 or fields[0] not in requested:
+            return None
+        name, arch, status = fields
+        # dpkg may know a name but have no architecture for a package
+        # that has never been installed (e.g. a suggested dependency).
+        if not status or (not arch and status != "not-installed"):
+            return None
+        reported.add(name)
+        if status == "installed":
+            configured.add((name, arch))
+    if result.returncode == 0 and reported != requested:
+        return None
+    installed = set()
+    for pkg in packages:
+        name, _, arch = pkg.partition(":")
+        if (name, arch or native) in configured or (name, "all") in configured:
+            installed.add(pkg)
+    return installed
+
+
+def missing_packages(packages: list[str]) -> list[str]:
+    """Always re-probe after an install. Never cache the preflight snapshot."""
+    if not packages:
+        return []
+    check_cancelled()
+    installed = _installed_package_batch(packages)
+    check_cancelled()
+    if installed is not None:
+        return [pkg for pkg in packages if pkg not in installed]
+    missing = []
+    for pkg in packages:
+        check_cancelled()
+        if not package_installed(pkg):
+            missing.append(pkg)
+    return missing
 
 
 def package_installed(pkg: str) -> bool:

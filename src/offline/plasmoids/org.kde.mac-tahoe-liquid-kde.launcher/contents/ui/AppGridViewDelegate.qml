@@ -18,7 +18,7 @@ Item {
 	property var triggerModel
 	readonly property var view: GridView.view
 
-	width: root.cellSizeWidth
+	width: view.cellWidth
 	height: root.cellSizeHeight
 
 	signal itemActivated(int index, string actionId, string argument)
@@ -43,7 +43,7 @@ Item {
 		pooled = false;
 	}
 
-	property bool hasActionList: ((model.favoriteId !== null) || (("hasActionList" in model) && (model.hasActionList !== null)))
+	property bool hasActionList: !GridView.view?.searchResults && ((model.favoriteId !== null) || (("hasActionList" in model) && (model.hasActionList !== null)))
 		
 
 	function openActionMenu(visualParent, x, y) {
@@ -53,7 +53,11 @@ Item {
 	}
 
 	function trigger() {
-		triggerModel.trigger(index, "", null);
+		if (GridView.view?.searchResults) {
+			if (!triggerModel.activate(index)) return;
+		} else {
+			triggerModel.trigger(index, "", null);
+		}
 		root.toggle()
 	}
 
@@ -71,7 +75,7 @@ Item {
 		applicationIcon: true
 		id: appicon
 		animated: false
-		y: main.detachedSearch || main.tahoeStyle ? 0 : 2 * highlightItemSvg.margins.top
+		y: root.gridIconTop
 		anchors.horizontalCenter: parent.horizontalCenter
 		width: root.iconSize
 		height: width
@@ -101,24 +105,29 @@ Item {
 		color: pooled ? main.textColor : main.labelColor(appname)
 		anchors {
 			top: appicon.bottom
+			bottom: parent.bottom
+			bottomMargin: root.gridCaptionBottom
 			left: parent.left
 			right: parent.right
-			topMargin: main.tahoeStyle ? 3 : Kirigami.Units.largeSpacing * 1.2
+			topMargin: root.gridCaptionGap
 			leftMargin: Kirigami.Units.smallSpacing
 			rightMargin: Kirigami.Units.smallSpacing
 		}
 		textFormat: main.useTextRuns(this) ? Text.StyledText : Text.PlainText
-		elide: main.detachedSearch || main.tahoeStyle ? Text.ElideRight : Text.ElideMiddle
+		fontSizeMode: Text.Fit
+		minimumPointSize: Math.max(1, Math.floor(font.pointSize * 0.85))
+		verticalAlignment: Text.AlignTop
+		elide: Text.ElideRight
 		horizontalAlignment: Text.AlignHCenter
-		maximumLineCount: main.labelProfile.scope === "line" ? 2 : 1
-		wrapMode: maximumLineCount > 1 ? Text.WordWrap : Text.NoWrap
+		maximumLineCount: 2
+		wrapMode: Text.WrapAtWordBoundaryOrAnywhere
 	}
 
 	
 	Rectangle {
 		id: appiconHighlight
 
-		width: parent.width - Kirigami.Units.smallSpacing * 2
+		width: parent.width
 		height: parent.height - Kirigami.Units.smallSpacing * 2
 		radius: 22
 		color: main.contrastBgColor
@@ -182,7 +191,7 @@ Item {
 		property point pressPoint
 		onPressed: mouse => { pressPoint = Qt.point(mouse.x, mouse.y); dragStarted = false }
 		onPositionChanged: mouse => {
-			if (pressedButtons === Qt.LeftButton && !dragStarted
+			if (pressedButtons === Qt.LeftButton && model.url && !dragStarted
 			        && dragHelper.isDrag(pressPoint.x, pressPoint.y, mouse.x, mouse.y)) {
 				dragStarted = true
 				if ("pluginName" in model) {

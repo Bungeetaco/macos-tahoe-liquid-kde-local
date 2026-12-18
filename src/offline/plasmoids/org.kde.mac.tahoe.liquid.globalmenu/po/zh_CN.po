@@ -18,6 +18,9 @@ msgstr[0] "%1 项更新"
 msgid "&Copy"
 msgstr "复制(&C)"
 
+msgid "&Desktop"
+msgstr "桌面(&D)"
+
 msgid "&Edit"
 msgstr "编辑(&E)"
 
@@ -42,9 +45,6 @@ msgstr "撤销(&U)"
 msgid "&View"
 msgstr "视图(&V)"
 
-msgid "1 update"
-msgstr "1 项更新"
-
 msgid "About %1"
 msgstr "关于 %1"
 
@@ -56,6 +56,9 @@ msgstr "关于本机："
 
 msgid "About window:"
 msgstr "关于窗口："
+
+msgid "Adapt to wallpaper"
+msgstr "适应壁纸"
 
 msgid "App Store:"
 msgstr "应用商店："
@@ -80,6 +83,9 @@ msgstr "排列"
 
 msgid "Automatic"
 msgstr "自动"
+
+msgid "Black"
+msgstr "黑色"
 
 msgid "Bottom"
 msgstr "下方"
@@ -158,6 +164,9 @@ msgstr "填充"
 
 msgid "Finder"
 msgstr "Finder"
+
+msgid "Follow theme"
+msgstr "跟随主题"
 
 msgid "Force Quit:"
 msgstr "强制退出："
@@ -327,6 +336,9 @@ msgstr "系统设置…"
 msgid "System menu"
 msgstr "系统菜单"
 
+msgid "Text Color"
+msgstr "文字颜色"
+
 msgid "Top"
 msgstr "上方"
 
@@ -359,6 +371,9 @@ msgstr "查看系统设置"
 
 msgid "Water"
 msgstr "水"
+
+msgid "White"
+msgstr "白色"
 
 msgid "Window"
 msgstr "窗口"

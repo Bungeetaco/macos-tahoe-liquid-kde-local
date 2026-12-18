@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import unicodedata
 import subprocess
@@ -22,7 +23,7 @@ import time
 
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, QPersistentModelIndex, QSignalBlocker, QVariantAnimation, QAbstractAnimation, QEasingCurve, QPropertyAnimation, QLibraryInfo, QLocale, QTranslator, Qt, QEvent, QFileSystemWatcher, QSettings, QStandardPaths, QPoint, QPointF, QProcess, QRectF, QSize, QTimer, QUrl
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QLinearGradient, QPalette, QPen, QPixmap, QPolygonF, QRegion, QShortcut
+from PyQt6.QtGui import QDesktopServices, QColor, QFont, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QLinearGradient, QPalette, QPen, QPixmap, QPolygonF, QRegion, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QAbstractItemView, QMenu, QStyleOptionMenuItem, QStyleFactory, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
     QGraphicsColorizeEffect, QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton,
@@ -33,6 +34,7 @@ from PyQt6.QtWidgets import (
 from glass_sample import GlassSample
 from control_settings import CONTROLS, MERGED, PAGES as CONTROL_PAGES, add_page_controls, prepare_control_views
 from theme_switch import FIXED_ICON_STYLES, icon_appearance
+from boot_icons import LABELS as BOOT_ICONS, selected_icon
 from installer_choices import COLORS, GLASS_PRESETS, defaults, validate
 from localization import effective_language
 from window_controls import button_svg
@@ -41,6 +43,12 @@ from progress_model import ProgressModel, elapsed_text
 
 ASSETS = Path(__file__).with_name("assets")
 ASSET_FILES = json.loads((ASSETS / "sources.json").read_text())
+PANEL_CONTRASTS = {
+    "dynamic": "Adapt to wallpaper",
+    "theme": "Follow theme",
+    "#ffffff": "White",
+    "#000000": "Black",
+}
 SETTING_ART_SIZE = 112
 WALLPAPER_TILE_WIDTH = 122
 WALLPAPER_ORDER = (
@@ -74,7 +82,7 @@ STEPS = (
     ("icons", "Which icons and color would you like?"),
     ("wallpaper", "Which wallpaper would you like?"),
     ("desktop_widgets", "Desktop widgets"),
-    ("launcher", "Always show Spotlight search"),
+    ("launcher", "Spotlight"),
     ("layout", "What would you like to add to your desktop?"),
     ("window_controls", "Which window controls would you like?"),
     ("button_position", "Where should the window buttons go?"),
@@ -83,7 +91,7 @@ STEPS = (
     ("firefox", "Apply the theme to Firefox?"),
     ("files", "Install Nautilus as your file manager?"),
     ("glass_style", "Which window glass would you like?"),
-    ("boot", "Change the boot animation?"),
+    ("boot", "Boot icon"),
     ("oled", "Enable OLED protection?"),
     ("summary", "Review your installation"),
 )
@@ -118,7 +126,7 @@ PANEL_LABELS = {
     "window_controls": "Window controls", "button_position": "Window buttons",
     "shadows": "Window shadows", "files": "Files", "firefox": "Firefox",
     "glass_style": "Liquid Glass",
-    "boot": "Boot animation", "oled": "OLED protection",
+    "boot": "Boot icon", "oled": "OLED protection",
 }
 SECTIONS = {
     "theme": ("Appearance", "appearance", ("appearance", "theme_choices")),
@@ -556,6 +564,8 @@ def button_accent(color):
 
 
 class GlassButton(QPushButton):
+    accented = False
+
     def focusInEvent(self, event):
         self.keyboard_focus = event.reason() in (
             Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason,
@@ -571,13 +581,20 @@ class GlassButton(QPushButton):
 
     def paint_face(self, painter):
         palette = self.palette()
-        fill = palette.highlight().color() if self.isEnabled() else palette.mid().color()
-        if self.isDown():
+        dark = palette.window().color().lightnessF() <= .5
+        fill = QColor("#505050" if dark else "#dedede")
+        ink = QColor("#f5f5f5" if dark else "#222222")
+        if self.accented and self.isEnabled():
+            fill = palette.highlight().color()
+            ink = QColor("white")
+        if not self.isEnabled():
+            ink = QColor("#aaaaaa" if dark else "#747474")
+        elif self.isDown():
             fill = fill.darker(118)
-        elif self.underMouse() and self.isEnabled():
+        elif self.underMouse():
             fill = fill.lighter(108)
-        ink = QColor("white")
-        fill = button_accent(fill)
+        if self.accented and self.isEnabled():
+            fill = button_accent(fill)
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -2)
         radius = rect.height() / 2
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -605,10 +622,16 @@ class GlassButton(QPushButton):
         self.update()
 
 
+def panel_contrast_choice(choices):
+    mode = choices["panel_contrast"]
+    return choices["panel_color"].lower() if mode == "fixed" else mode
+
+
 class ShortcutButton(GlassButton):
-    def __init__(self, host):
+    def __init__(self, host, *, save_shortcut=None):
         super().__init__(host.t("Edit…"))
         self.host = host
+        self.save_shortcut = save_shortcut
         self.sequence = QKeySequence()
         self.clicked.connect(self.edit)
 
@@ -623,11 +646,16 @@ class ShortcutButton(GlassButton):
         dialog = QDialog(self.host)
         dialog.setWindowTitle(self.accessibleName())
         layout = QVBoxLayout(dialog)
-        editor = QKeySequenceEdit(self.sequence, dialog)
-        editor.setClearButtonEnabled(True)
+        editor = (LauncherShortcutEdit if self.save_shortcut else QKeySequenceEdit)(self.sequence, dialog)
+        editor.setClearButtonEnabled(not self.save_shortcut)
         editor.setAccessibleName(self.accessibleName())
         layout.addWidget(editor)
         buttons = QDialogButtonBox(dialog)
+        if self.save_shortcut and not self.sequence.isEmpty():
+            remove = GlassButton(self.host.t("Remove shortcut"))
+            buttons.addButton(remove, QDialogButtonBox.ButtonRole.ResetRole)
+            remove.clicked.connect(editor.clear)
+            remove.clicked.connect(dialog.accept)
         buttons.addButton(GlassButton(self.host.t("Cancel")), QDialogButtonBox.ButtonRole.RejectRole)
         save = GlassButton(self.host.t("Save"))
         buttons.addButton(save, QDialogButtonBox.ButtonRole.AcceptRole)
@@ -635,8 +663,14 @@ class ShortcutButton(GlassButton):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         editor.setFocus()
+        if self.save_shortcut:
+            # Inhibit existing global shortcuts only while the dialog records.
+            QTimer.singleShot(0, editor._start_recording)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.setKeySequence(editor.keySequence())
+            if self.save_shortcut:
+                self.save_shortcut(self.sequence, editor.keySequence())
+            else:
+                self.setKeySequence(editor.keySequence())
         dialog.deleteLater()
 
 
@@ -871,7 +905,8 @@ class GlassComboBox(QComboBox):
         if not self.isEditable():
             painter.setFont(self.item_font(self.currentIndex()))
             width = max(0, self.width() - 28 - left)
-            text = painter.fontMetrics().elidedText(self.currentText(), Qt.TextElideMode.ElideRight, width)
+            text = painter.fontMetrics().elidedText(self.currentText() or self.placeholderText(),
+                                                    Qt.TextElideMode.ElideRight, width)
             painter.drawText(QRectF(left, 0, width, self.height()),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
         x, y = self.width() - 14, face.center().y()
@@ -1965,7 +2000,7 @@ class ApplyScreen(QWidget):
 
 
 class InstallerWindow(OpaqueSurface):
-    def __init__(self, bridge, *, uninstall=False, mode="install", section="appearance", widget=None):
+    def __init__(self, bridge, *, uninstall=False, mode="install", section=None, widget=None):
         # Fusion ships with Qt. Use it only in this installer process so native
         # controls cannot acquire Breeze/Kvantum geometry or transparent fills.
         app = QApplication.instance()
@@ -1999,6 +2034,7 @@ class InstallerWindow(OpaqueSurface):
         self.defaults = defaults()
         existing_install = _theme_is_already_installed()
         self.existing_install = existing_install
+        self.scale_defaults = {key: self.defaults[key] for key in ("dock_scale", "launcher_scale")}
         self.defaults["appearance_explicit"] = False
         if existing_install:
             switching = default_layout_reset(existing_install)
@@ -2012,7 +2048,7 @@ class InstallerWindow(OpaqueSurface):
                     "window_controls": "glassy" if outgoing_golden else "flat",
                 }
                 for key, value in saved.items():
-                    if key in ("reset_layout", "appearance_explicit", "wallpaper_explicit", "panel", "dock"):
+                    if key in ("reset_layout", "appearance_explicit", "wallpaper_explicit", "dock"):
                         continue
                     if switching and (outgoing_defaults.get(key) == value or
                                       (key == "wallpaper" and not saved["wallpaper_explicit"]
@@ -2042,13 +2078,14 @@ class InstallerWindow(OpaqueSurface):
         self.theme_icon_style = self.defaults["icons"]
         self.theme_wallpaper = self.defaults["wallpaper"] if self.defaults["wallpaper"] != "keep" else defaults()["wallpaper"]
         self.edition = "Golden Gate" if bridge.editionName == "MacGoldenGate" else "Tahoe"
+        self.flat_sidebar = bridge.editionName == "MacGoldenGate"
         self.asset_edition = "golden-gate" if self.edition == "Golden Gate" else "tahoe"
         self.settings_mode = mode == "settings"
         self.settings_menus = SettingsMenus(self)
         self.audio_tab = 0
         self.set_settings_request(section, widget)
         if self.settings_mode:
-            section = settings_section(section, widget)
+            section = settings_section(section or "general", widget)
         self.page = section if self.settings_mode else "uninstall" if uninstall else "welcome"
         self.requested_install_panel = None
         self.panel_frames = {}
@@ -2079,7 +2116,8 @@ class InstallerWindow(OpaqueSurface):
         self.editing = False
         self.action = "install"
         self.close_pending = False
-        self.update_description = ""
+        self.missing_releases = []
+        self.update_count = 0
         self.update_available = ""
         self.updating = False
         self.checking_updates = False
@@ -2105,7 +2143,7 @@ class InstallerWindow(OpaqueSurface):
         self.header = WindowHeader(self)
         self.header.setFixedHeight(44)
         lights = QHBoxLayout(self.header)
-        lights.setContentsMargins(14, 14, 14, 14)
+        lights.setContentsMargins(14, 4, 14, 4)
         lights.setSpacing(8)
         self.close_button = WindowLight(self.header, "close")
         self.close_button.setObjectName("closeButton")
@@ -2246,8 +2284,37 @@ class InstallerWindow(OpaqueSurface):
         self.settings_title = self.label("")
         self.settings_title.setFont(relative_font(self, 1, QFont.Weight.Medium))
         toolbar.addWidget(self.settings_title, 1)
+        self.scale_button = GlassButton()
+        self.scale_button.setObjectName("scaleMenuButton")
+        self.scale_button.setCheckable(True)
         toolbar.addWidget(self.settings_review)
         content_column.addWidget(self.settings_toolbar)
+        self.scale_panel = QFrame()
+        self.scale_panel.setObjectName("scalePanel")
+        self.scale_panel.hide()
+        scale_grid = QGridLayout(self.scale_panel)
+        scale_grid.setContentsMargins(16, 8, 16, 12)
+        scale_grid.setHorizontalSpacing(12)
+        scale_grid.setColumnStretch(0, 1)
+        self.scale_rows = {}
+        from installer_choices import ENUMS
+        for row, (key, title) in enumerate((("dock_scale", "Dock scale"),
+                                             ("launcher_scale", "Spotlight and launcher scale"))):
+            label = self.label("")
+            scale_grid.addWidget(label, row, 0)
+            group = QButtonGroup(self.scale_panel)
+            for column, value in enumerate(ENUMS[key], 1):
+                button = RadioOption(self.scale_caption(value))
+                button.setFont(relative_font(self, .76 if self.settings_mode else .93))
+                group.addButton(button)
+                scale_grid.addWidget(button, row, column)
+                button.clicked.connect(lambda _, k=key, v=value: self.set_panel_scale(k, v))
+            self.scale_rows[key] = (title, label, group)
+        self.scale_reset = GlassButton()
+        self.scale_reset.clicked.connect(self.restore_component_scales)
+        scale_grid.addWidget(self.scale_reset, 2, 0, 1, 3, Qt.AlignmentFlag.AlignRight)
+        content_column.addWidget(self.scale_panel)
+        self.scale_button.toggled.connect(self.refresh_scale_panel)
         self.scroll = PageScrollArea()
         self.scroll.setObjectName("pageScroll")
         self.scroll.setWidgetResizable(True)
@@ -2325,6 +2392,7 @@ class InstallerWindow(OpaqueSurface):
             if self.settings_mode:
                 self.config_timer.timeout.connect(self.refresh_sidebar_material)
                 self.config_timer.timeout.connect(self.refresh_material_choice)
+                self.config_timer.timeout.connect(self.refresh_panel_contrast)
             dirs = [str(path) for path in (Path(config), self.appearance_state.parent) if path.is_dir()]
             self.config_watcher = QFileSystemWatcher(dirs, self)
             self.config_watcher.directoryChanged.connect(lambda _: self.config_timer.start())
@@ -2368,10 +2436,13 @@ class InstallerWindow(OpaqueSurface):
 
     def configure_window_mode(self):
         self.resize_border.setVisible(self.settings_mode and not self.isMaximized() and not self.isFullScreen())
-        self.main_row.setContentsMargins(*((6, 6, 0, 6) if self.settings_mode else (0, 0, 0, 0)))
-        self.main_row.setSpacing(4 if self.settings_mode else 0)
+        inset_sidebar = self.settings_mode and not self.flat_sidebar
+        self.main_row.setContentsMargins(*((6, 6, 0, 6) if inset_sidebar else (0, 0, 0, 0)))
+        self.main_row.setSpacing(4 if inset_sidebar else 0)
         self.sidebar.setVisible(self.settings_mode)
         self.settings_toolbar.setVisible(self.settings_mode)
+        scale_row = self.settings_toolbar.layout() if self.settings_mode else self.header.layout()
+        scale_row.addWidget(self.scale_button)
         self.footer.setVisible(not self.settings_mode)
         font = QFont(self.settings_font)
         font.setPointSizeF(max(8.5, font.pointSizeF() * (1.18 if self.settings_mode else .96)))
@@ -2463,7 +2534,8 @@ class InstallerWindow(OpaqueSurface):
             terms = (title, *(PANEL_LABELS[panel] for panel in panels))
             terms += tuple(CONTROLS[key][0] for key, parent in MERGED.items() if parent == page)
             if page == "spotlight":
-                terms += ("Always show smart Spotlight", "Always show Spotlight search")
+                terms += ("Search or Ask", "Always show smart Spotlight", "Always show Spotlight search",
+                          "Spotlight and launcher scale", "Keyboard shortcuts", "Siri AI", "Alt+Space", "Meta+Space", "Command")
             elif page == "siri":
                 terms += ("Ollama", "llama.cpp", "Server address", "Local model")
             elif page == "restoration":
@@ -2471,7 +2543,8 @@ class InstallerWindow(OpaqueSurface):
             elif page == "updates":
                 terms += ("Also include experimental updates",)
             elif page == "general":
-                terms += ("Report a bug", "GitHub", "Chip", "Graphics", "Memory", "Startup disk")
+                terms += ("Open KDE System Settings", "Use themed settings in the Apple menu",
+                          "Report a bug", "GitHub", "Chip", "Graphics", "Memory", "Startup disk")
             elif page == "applications":
                 terms += ("System Settings", "KDE")
             elif page == "theme":
@@ -2489,7 +2562,7 @@ class InstallerWindow(OpaqueSurface):
                 from system_menu_preferences import FORMS as system_menu_forms
 
                 terms += tuple(label for form in system_menu_forms.values() for label in form.values())
-                terms += ("Dock visibility", "Dock apps", "Show the three most recent apps in the Dock", "Reset Dock and panel customization",
+                terms += ("Dock scale", "Dock visibility", "Dock apps", "Show recent apps in the Dock", "Reset Dock and panel customization",
                           "Trash", "Empty trash icon", "Full trash icon", "Dock icons",
                           "System menu",
                           "Activation shortcut", "Hover magnification", "Control Center", "Widget shortcuts",
@@ -2553,6 +2626,21 @@ class InstallerWindow(OpaqueSurface):
             editor.refresh()
         elif self.page in ("theme", "windows", "material-editor"):
             self.render()
+
+    def refresh_panel_contrast(self):
+        from installer_choices import top_bar_preferences
+        if self.reinstall_requested:
+            return
+        current = top_bar_preferences()
+        if all(self.choices[key] == value for key, value in current.items()):
+            return
+        self.choices.update(current)
+        if self.settings_baseline is not None:
+            self.settings_baseline.update(current)
+        mode = self.content.findChild(QComboBox, "panel-contrast")
+        if mode is not None:
+            mode.setPlaceholderText(current["panel_color"].upper())
+            mode.setCurrentIndex(mode.findData(panel_contrast_choice(current)))
 
     def refresh_settings_appearance(self):
         if self.settings_mode and self.appearance_process is None:
@@ -2687,8 +2775,12 @@ class InstallerWindow(OpaqueSurface):
     def pending_components(self):
         if self.settings_baseline is None:
             return []
-        return [key for key, value in self.choices.items()
-                if key not in self.personalization_baseline and self.settings_baseline[key] != value]
+        changed = [key for key, value in self.choices.items()
+                   if key not in ("plymouth", "boot_icon") and key not in self.personalization_baseline
+                   and self.settings_baseline[key] != value]
+        if selected_icon(self.settings_baseline) != selected_icon(self.choices):
+            changed.append("boot_icon")
+        return changed
 
     def has_pending_settings_save(self):
         return any(dirty() for _, dirty, _ in self.immediate_forms.values())
@@ -2795,7 +2887,7 @@ class InstallerWindow(OpaqueSurface):
         self.system_settings_shortcut.setEnabled(not active)
 
     def update_title(self):
-        return self.edition + " · v" + self.review_version.removeprefix("v")
+        return f"{self.edition} ({self.review_version.removeprefix('v')})"
 
     def open_settings_operation(self, page, *, reinstall=False, update_version=""):
         if (not self.settings_mode or self.bridge.running or self.appearance_process is not None or self.updating
@@ -2821,7 +2913,10 @@ class InstallerWindow(OpaqueSurface):
         bounds = QRectF(self.sidebar.geometry()).adjusted(inset, inset, -inset, -inset)
         radius = SETTINGS_SIDEBAR_RADIUS - inset
         path = QPainterPath()
-        path.addRoundedRect(bounds, radius, radius)
+        if self.flat_sidebar:
+            path.addRect(bounds)
+        else:
+            path.addRoundedRect(bounds, radius, radius)
         return path
 
     def paintEvent(self, event):
@@ -2830,16 +2925,23 @@ class InstallerWindow(OpaqueSurface):
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             path = self.sidebar_outline()
-            shadow = path.translated(0, 1)
-            for width, opacity in ((8, 3), (6, 5), (4, 7), (2, 12)):
-                painter.strokePath(shadow, QPen(QColor(0, 0, 0, opacity), width))
+            if not self.flat_sidebar:
+                shadow = path.translated(0, 1)
+                for width, opacity in ((8, 3), (6, 5), (4, 7), (2, 12)):
+                    painter.strokePath(shadow, QPen(QColor(0, 0, 0, opacity), width))
             # Clear the interior so the blur and tint show through without a shadow behind the text.
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
             painter.fillPath(path, Qt.GlobalColor.black)
             painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
             painter.fillPath(path, self.sidebar_tint)
-            draw_window_keyline(painter, self.sidebar_outline(WINDOW_KEYLINE_WIDTH / 2),
-                                QRectF(self.sidebar.geometry()))
+            if self.flat_sidebar:
+                edge = self.sidebar.geometry()
+                x = edge.left() if self.isRightToLeft() else edge.right()
+                painter.setPen(QColor(self.line))
+                painter.drawLine(x, edge.top(), x, edge.bottom())
+            else:
+                draw_window_keyline(painter, self.sidebar_outline(WINDOW_KEYLINE_WIDTH / 2),
+                                    QRectF(self.sidebar.geometry()))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -2948,7 +3050,11 @@ class InstallerWindow(OpaqueSurface):
             self.refresh_window_controls()
 
     def update_checked(self, status):
-        self.update_description = status.get("description", "")
+        self.update_details = status.get("error", "")
+        self.update_count = status.get("update_count", int(bool(status.get("available"))))
+        self.missing_releases = status.get("missing_releases", [
+            {"version": status.get("latest", ""), "summary": status.get("description", "")}
+        ])
         self.update_available = status.get("latest", "") if status.get("available") else ""
         self.checking_updates = False
         self.update_message = ("This copy is updated by its package or fork maintainer." if status.get("managed_externally")
@@ -3194,6 +3300,8 @@ class InstallerWindow(OpaqueSurface):
             self.refresh_accent(animate=self.settings_mode)
         if key == "appearance":
             self.choices["appearance_explicit"] = True
+        if key == "dock_scale" and not self.settings_mode:
+            self.choices["dock_scale_explicit"] = True
         if key == "wallpaper":
             self.choices["wallpaper_explicit"] = True
         if key == "window_controls":
@@ -3216,6 +3324,10 @@ class InstallerWindow(OpaqueSurface):
             self.refresh_wallpaper_controls()
         elif key == "files":
             self.bookmarks.setVisible(value == "nautilus")
+        elif key == "firefox":
+            self.firefox_swipe.setEnabled(value)
+            if not value:
+                self.firefox_swipe.setChecked(False)
         elif key == "oled_care":
             for spin in self.content.findChildren(QSpinBox):
                 spin.setEnabled(value)
@@ -3226,6 +3338,8 @@ class InstallerWindow(OpaqueSurface):
 
     def update_choice(self, key, value):
         self.choices[key] = value
+        if key in ("dock_scale", "launcher_scale"):
+            self.refresh_scale_panel()
         self.update_settings_review()
 
     def cards(self, key, items, *, columns=2, independent=False, compact=False, default_first=True,
@@ -3336,6 +3450,13 @@ class InstallerWindow(OpaqueSurface):
             self.setUpdatesEnabled(updates_enabled)
 
     def _render(self):
+        self.scale_button.setAccessibleName(self.t("Scale"))
+        self.scale_button.setVisible(
+            (self.settings_mode and self.settings_baseline is not None and not self.inline_review)
+            or (not self.settings_mode and self.page in INSTALL_FLOW and not (self.reconfiguring or self.editing or self.updating)))
+        if self.scale_button.isHidden():
+            self.scale_button.setChecked(False)
+        self.refresh_scale_panel()
         if self.material_native is not None and self.material_native.parentWidget() is not self:
             self.material_native.hide()
             self.material_native.setParent(self)
@@ -3386,13 +3507,16 @@ class InstallerWindow(OpaqueSurface):
         foreground = "#292929" if light else "#eeeeee"
         operation = "Uninstall" if self.page in ("uninstall", "removed") or (self.page in ("progress", "error") and self.action == "uninstall") else "Install"
         title = self.edition + " " + self.t("Settings") if self.settings_mode else self.t(operation) + " " + self.edition
-        self.setWindowTitle(title + " · v" + self.bridge.version)
+        inline_update = self.inline_review and bool(self.review_version)
+        self.setWindowTitle(title if inline_update else title + " · v" + self.bridge.version)
         if self.settings_mode:
-            if self.inline_review:
-                title = self.t("Software Update" if self.review_version else "Review changes")
+            if inline_update or self.page == "general":
+                title = ""
+            elif self.inline_review:
+                title = self.t("Review changes")
             else:
                 title = self.t(MATERIAL_PAGES[self.page] if self.page in MATERIAL_PAGES else SETTINGS_PAGES[self.page][0])
-            self.settings_title.setText("" if self.page == "general" else title)
+            self.settings_title.setText(title)
             self.settings_back.setAccessibleName(self.t("Back"))
             self.settings_forward.setAccessibleName(self.t("Forward"))
             self.settings_back.setToolTip(self.settings_back.accessibleName())
@@ -3445,7 +3569,7 @@ class InstallerWindow(OpaqueSurface):
             QScrollArea#wallpaperStrip QScrollBar::sub-line:horizontal {{ width: 0; }}
             QScrollArea#wallpaperStrip QScrollBar::add-page:horizontal,
             QScrollArea#wallpaperStrip QScrollBar::sub-page:horizontal {{ background: transparent; }}
-            QFrame#optionPanel, QFrame#settingsOptionPanel {{
+            QFrame#optionPanel, QFrame#settingsOptionPanel, QFrame#scalePanel {{
                 background: {panel_surface}; border: none; border-radius: 8px;
             }}
             QPushButton[generalRow="true"] {{ background: transparent; border: none; border-radius: 8px; }}
@@ -3549,9 +3673,8 @@ class InstallerWindow(OpaqueSurface):
         if not self.settings_mode and self.page in INSTALL_FLOW:
             self.body.setContentsMargins(44, 20, 44, 20)
         titles = {} if self.settings_mode else (dict(STEPS) | {key: value[0] for key, value in INSTALL_SECTIONS.items()})
-        if self.reinstall_requested and self.page == "summary":
-            titles["summary"] = (self.t("Software Update") + " · v" + self.review_version
-                                 if self.review_version else "Review your reinstallation")
+        if not self.settings_mode and self.reinstall_requested and self.page == "summary":
+            titles["summary"] = "Review your reinstallation"
         if not self.settings_mode:
             if self.page == "progress":
                 titles[self.page] = "Removing components" if self.action == "uninstall" else "Installing components"
@@ -3612,7 +3735,7 @@ class InstallerWindow(OpaqueSurface):
         self.back.setVisible(self.page not in ("progress", "done", "removed"))
         self.back.setText(self.t("Cancel" if self.reconfiguring and self.page in ("summary", "uninstall")
                                  else "Uninstall" if self.page == "welcome" else "Back"))
-        self.next.setText(self.t(
+        next_label = (
             "Save" if self.editing else
             "Update now" if self.review_version and self.page == "summary" else
             "Reinstall" if self.reinstall_requested and self.page == "summary" else
@@ -3621,7 +3744,10 @@ class InstallerWindow(OpaqueSurface):
             "Cancel" if self.page == "progress" else
             "Open Settings" if self.page == "done" and self.install_activated() else
             "Close" if self.page in ("done", "removed") else
-            "Retry" if self.page == "error" else "Next"))
+            "Retry" if self.page == "error" else "Next")
+        self.next.accented = next_label in ("Install", "Uninstall")
+        self.back.accented = self.page == "welcome"
+        self.next.setText(self.t(next_label))
         self.next.setVisible(self.page not in MATERIAL_PAGES)
         self.next.setEnabled(not self.updating)
         self.back.setEnabled(not self.updating)
@@ -3728,7 +3854,7 @@ class InstallerWindow(OpaqueSurface):
             layout = QVBoxLayout(section)
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(6)
-            untitled = ("appearance", "launcher", "wallpaper") if self.settings_mode else ("appearance", "glass_style", "icons", "fonts", "wallpaper")
+            untitled = ("appearance", "launcher", "wallpaper", "boot") if self.settings_mode else ("appearance", "glass_style", "icons", "fonts", "wallpaper", "boot")
             caption = "Screen Configuration" if self.settings_mode and panel == "oled" else PANEL_LABELS[panel]
             if not self.settings_mode and panel not in untitled and len(panels) > 1:
                 title = self.label(caption)
@@ -3773,6 +3899,9 @@ class InstallerWindow(OpaqueSurface):
             self.widget_settings_target = self.panel_frames.get("glass_style")
             self.requested_glass_editor = False
 
+        if self.page == "spotlight":
+            from search_shortcuts import add_shortcuts
+            add_shortcuts(self)
         if self.page in ("applications", "preferences"):
             self.page_widget_preferences((("launcher", "Apps preferences"),))
         if self.page == "applications":
@@ -3781,6 +3910,8 @@ class InstallerWindow(OpaqueSurface):
             card = self.option_card()
             links = QVBoxLayout(card)
             links.setContentsMargins(0, 0, 0, 0)
+            links.addWidget(settings_link(self, "Spotlight and Siri AI shortcuts", "applications-spotlight",
+                                         lambda: self.navigate_settings("spotlight")))
             links.addWidget(settings_link(self, "System Settings", "general-system-settings",
                                          self.open_system_settings, external=True))
             self.body.addWidget(card)
@@ -4150,7 +4281,7 @@ class InstallerWindow(OpaqueSurface):
                                                 ("icon", "customButtonImage", "useCustomButtonImage"))
 
                     def refresh_icon(*_, target=preview, base=icon, image=custom, use=use_custom):
-                        value = image.text() if use.isChecked() else base.text()
+                        value = image.text() if use.isChecked() and image.text() else base.text()
                         url = QUrl(value)
                         filename = url.toLocalFile() if url.isLocalFile() else value
                         artwork = QIcon(filename) if Path(filename).is_absolute() else QIcon.fromTheme(filename)
@@ -4159,7 +4290,7 @@ class InstallerWindow(OpaqueSurface):
                     reset_icon = GlassButton(self.t("Clear Icon"))
 
                     def clear_icon(*_, base=icon, use=use_custom):
-                        base.setText("start-here-kde-symbolic")
+                        base.setText(typed.DEFAULTS["icon"])
                         use.setChecked(False)
 
                     reset_icon.clicked.connect(clear_icon)
@@ -4376,8 +4507,10 @@ class InstallerWindow(OpaqueSurface):
         process.start(picker, ["--geticon", "Desktop", "--title", self.t("Choose an icon")])
 
     def open_system_settings(self):
-        if not QProcess.startDetached("systemsettings", [])[0]:
-            QMessageBox.warning(self, self.t("System Settings"), self.t("Unavailable"))
+        if QProcess.startDetached("systemsettings", [])[0]:
+            return True
+        QMessageBox.warning(self, self.t("System Settings"), self.t("Unavailable"))
+        return False
 
     def page_general(self):
         from general_settings import general_page
@@ -4436,11 +4569,11 @@ class InstallerWindow(OpaqueSurface):
         clean.setFont(control_font)
         clean.setToolTip(self.t("Keep a backup in Git stash so you can update."))
         clean.clicked.connect(self.clean_local_update)
-        grid.addWidget(clean, 2, 1, Qt.AlignmentFlag.AlignRight)
+        grid.addWidget(clean, 3, 1, Qt.AlignmentFlag.AlignRight)
         refresh = GlassButton(self.t("Check for updates"))
         refresh.setFont(control_font)
         refresh.clicked.connect(self.check_settings_updates)
-        grid.addWidget(refresh, 3, 1, Qt.AlignmentFlag.AlignRight)
+        grid.addWidget(refresh, 4, 1, Qt.AlignmentFlag.AlignRight)
         self.update_clean, self.update_refresh = clean, refresh
         message = self.label("")
         message.setTextFormat(Qt.TextFormat.PlainText)
@@ -4459,7 +4592,7 @@ class InstallerWindow(OpaqueSurface):
         self.update_note.setFont(control_font)
         self.update_note.setProperty("mutedText", True)
         copy.addWidget(self.update_edition_label)
-        copy.addWidget(self.update_note)
+        grid.addWidget(self.update_note, 2, 0, 1, 2)
         copy.addWidget(message)
         info.addLayout(copy, 1)
         grid.addLayout(info, 1, 0)
@@ -4484,6 +4617,7 @@ class InstallerWindow(OpaqueSurface):
         reinstall.clicked.connect(lambda: self.open_settings_operation("summary", reinstall=True))
         actions.addWidget(reinstall)
         uninstall = GlassButton(self.t("Uninstall"))
+        uninstall.accented = True
         uninstall.setFont(control_font)
         uninstall.setObjectName("settingsUninstall")
         uninstall.clicked.connect(lambda: self.open_settings_operation("uninstall"))
@@ -4505,8 +4639,9 @@ class InstallerWindow(OpaqueSurface):
         self.update_avatar.setVisible(available)
         self.update_edition_label.setVisible(available)
         self.update_edition_label.setText(f"{self.edition} {self.update_available}")
-        self.update_note.setText(self.t(self.update_description) if self.update_description else "")
-        self.update_note.setVisible(available and bool(self.update_description))
+        lines = [self.t(release["summary"]) for release in self.missing_releases if release["summary"]]
+        self.update_note.setText("\n".join(lines))
+        self.update_note.setVisible(available and bool(lines))
         status = (self.t("Updating…") if self.updating else self.t("Checking…") if self.checking_updates
                   else self.t(self.update_message) if self.update_message else "")
         if self.cleaning_update:
@@ -4515,49 +4650,62 @@ class InstallerWindow(OpaqueSurface):
             status = self.t(self.update_message)
             if self.blocked_update_project:
                 status += " (" + self.blocked_update_project + ")"
+        if enabled and self.update_details and not self.blocked_update_project:
+            lines = [line for line in self.update_details.splitlines() if line.strip()
+                     and not line.strip().startswith("https://")]
+            if lines:
+                status += "\n" + lines[-1]
         self.update_status_label.setText(status)
         self.update_status_label.setVisible(bool(status))
 
-    def page_appearance(self):
-        if self.page not in SECTIONS and self.page not in INSTALL_SECTIONS:
-            self.body.addSpacing(10)
+    def image_choice_row(self, title):
         layout = QHBoxLayout()
-        layout.addWidget(self.label("Appearance"), 1, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.label(title), 1, Qt.AlignmentFlag.AlignTop)
         samples = QWidget()
         samples.setFixedWidth(GlassSample.preview_width)
         selector = QHBoxLayout(samples)
         selector.setContentsMargins(0, 0, 0, 0)
         selector.setSpacing(0)
-        sample_size = QSize(78, 48)
-        group = QButtonGroup(self.content)
+        layout.addWidget(samples)
+        self.body.addLayout(layout)
+        group = QButtonGroup(samples)
         self.groups.append(group)
+        return selector, group
+
+    def image_choice(self, selector, group, name, title, icon):
+        button = AppearanceSample()
+        button.setObjectName(name)
+        button.setText(self.t(title))
+        button.setAccessibleName(button.text())
+        button.setFont(relative_font(self, .76))
+        button.setIcon(icon)
+        size = QSize(78, 48)
+        button.setIconSize(size)
+        button.setFixedSize(size.width() + 6, size.height() + 12 + button.fontMetrics().height())
+        button.setCheckable(True)
+        group.addButton(button)
+        if selector.count():
+            selector.addStretch()
+        selector.addWidget(button)
+        return button
+
+    def page_appearance(self):
+        if self.page not in SECTIONS and self.page not in INSTALL_SECTIONS:
+            self.body.addSpacing(10)
+        selector, group = self.image_choice_row("Appearance")
         modes = (("light", "Light"), ("dark", "Dark"), ("auto", "Auto"))
         if not self.settings_mode:
             modes = (modes[2], *modes[:2])
         for mode, caption in modes:
-            button = AppearanceSample()
-            button.setObjectName("choice-appearance-" + mode)
-            button.setText(self.t(caption))
-            button.setAccessibleName(button.text())
-            button.setFont(relative_font(self, .76))
-            button.setIcon(appearance_art(self.asset_edition, mode))
-            button.setIconSize(sample_size)
-            button.setFixedSize(sample_size.width() + 6, sample_size.height() + 12 + button.fontMetrics().height())
-            button.setCheckable(True)
-            group.addButton(button)
+            button = self.image_choice(selector, group, "choice-appearance-" + mode, caption,
+                                       appearance_art(self.asset_edition, mode))
             self.bind_choice("appearance", mode, button)
             button.setChecked(mode == (self.queued_appearance or self.pending_appearance or self.choices["appearance"]))
             button.clicked.connect(lambda _, choice=mode: self.select("appearance", choice))
-            if selector.count():
-                selector.addStretch()
-            selector.addWidget(button)
-        layout.addWidget(samples)
-        self.body.addLayout(layout)
         if self.settings_mode:
             from material_controls import material_controls
             self.panel_frames["glass_style"] = material_controls(self, inline=True)
-            if self.appearance_process:
-                self.body.addWidget(self.label("Applying appearance…"))
+            self.panel_frames["glass_style"].setEnabled(self.appearance_process is None)
             if self.appearance_error:
                 self.body.addWidget(self.label(self.appearance_error))
             return
@@ -4780,7 +4928,7 @@ class InstallerWindow(OpaqueSurface):
 
         self.user_wallpaper_buttons = {}
         self.user_wallpaper_images = {}
-        self.wallpaper_strip, self.wallpaper_tiles = self.wallpaper_gallery()
+        self.wallpaper_strip, self.wallpaper_tiles = self.image_gallery("Wallpaper")
         options.addWidget(self.wallpaper_strip)
         group = self.cards("wallpaper", self.wallpaper_items(WALLPAPER_ORDER, 232, 130),
                            columns=len(WALLPAPER_ORDER), compact=True, layout=self.wallpaper_tiles,
@@ -4792,9 +4940,9 @@ class InstallerWindow(OpaqueSurface):
             self.add_user_wallpaper(path)
         self.refresh_wallpaper_controls()
 
-    def wallpaper_gallery(self):
+    def image_gallery(self, title):
         strip = WallpaperStrip()
-        strip.setAccessibleName(self.t("Wallpaper"))
+        strip.setAccessibleName(self.t(title))
         content = QWidget()
         content.setObjectName("wallpaperStripContent")
         layout = QHBoxLayout(content)
@@ -5042,14 +5190,15 @@ class InstallerWindow(OpaqueSurface):
         switch.clicked.connect(lambda keep: self.select(key, "keep" if keep else theme_value()))
         return switch
 
-    def live_preference_switch(self, key, label, read, save, error):
+    def live_preference_switch(self, key, label, read, save, error, *, live=False):
         toggle = SettingsSwitch(self.t(label))
         toggle.setObjectName("choice-" + key)
-        value = read() if self.settings_mode else self.choices[key]
+        live = live or self.settings_mode
+        value = read() if live else self.choices[key]
         toggle.setChecked(value)
 
         def choose(enabled):
-            if self.settings_mode:
+            if live:
                 if not save(enabled):
                     toggle.setChecked(read())
                     QMessageBox.warning(self, self.t("Save failed"), self.t(error))
@@ -5061,16 +5210,87 @@ class InstallerWindow(OpaqueSurface):
         toggle.clicked.connect(choose)
         return toggle
 
+    def apple_menu_settings(self):
+        from installer_choices import liquid_menu_settings, save_liquid_menu_settings
+
+        toggle = self.live_preference_switch(
+            "liquid_menu_settings", "Use themed settings in the Apple menu",
+            liquid_menu_settings, save_liquid_menu_settings, "Could not save the Apple menu preference.",
+            live=self.page == "done")
+        hint = self.t("Turn off to open KDE System Settings.")
+        toggle.setToolTip(hint)
+        toggle.setAccessibleDescription(hint)
+        return toggle
+
     def spotlight_switch(self, label):
         from installer_choices import smart_search_enabled, save_smart_search
         return self.live_preference_switch("always_show_spotlight", label, smart_search_enabled,
                                            save_smart_search, "Could not save the Spotlight search preference.")
 
+    def scale_caption(self, value):
+        return self.t("Automatic") if value == "auto" else value + "×"
+
+    def refresh_scale_panel(self):
+        expanded = self.scale_button.isChecked()
+        self.scale_panel.setVisible(expanded)
+        self.scale_button.setText(self.t("Scale") + (" ▴" if expanded else " ▾"))
+        if expanded:
+            for key, (title, label, group) in self.scale_rows.items():
+                label.setText(self.t(title))
+                for button in group.buttons():
+                    button.setAccessibleName(f"{label.text()} {button.text()}")
+                    button.setChecked(button.text() == self.scale_caption(self.choices[key]))
+            self.scale_reset.setText(self.t("Restore both scales"))
+
+    def set_panel_scale(self, key, value):
+        if self.choices[key] == value:
+            return
+        self.select(key, value)
+        combo = self.content.findChild(GlassComboBox, key.replace("_", "-"))
+        if combo:
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(combo.findData(value))
+        if self.page == "summary":
+            self.render()
+
+    def restore_component_scales(self):
+        for key in self.scale_rows:
+            self.set_panel_scale(key, self.scale_defaults[key])
+
+    def scale_selector(self, key, title):
+        from installer_choices import ENUMS
+        row = QHBoxLayout()
+        label = self.label(title)
+        combo = GlassComboBox()
+        combo.setObjectName(key.replace("_", "-"))
+        if self.settings_mode:
+            combo.setFixedWidth(PREFERENCE_SELECTOR_WIDTH)
+        combo.setFont(relative_font(self, .76 if self.settings_mode else .86))
+        combo.setAccessibleName(label.text())
+        combo.setToolTip(self.t("4K displays start at 1.25×. Other displays start at 1.0×."))
+        label.setBuddy(combo)
+        for value in ENUMS[key]:
+            caption = self.scale_caption(value)
+            if value == self.scale_defaults[key]:
+                caption += " (" + self.t("Default") + ")"
+            combo.addItem(caption, value)
+        combo.setCurrentIndex(combo.findData(self.choices[key]))
+        combo.currentIndexChanged.connect(lambda: self.select(key, combo.currentData()))
+        row.addWidget(label, 1)
+        row.addWidget(combo)
+        self.body.addLayout(row)
+
     def page_launcher(self):
-        title = "Always show smart Spotlight"
+        self.scale_selector("launcher_scale", "Spotlight and launcher scale")
+        title = "Siri AI"
         toggle = self.spotlight_switch(title)
+        hint = self.label("Show Siri AI in the menu bar.")
+        hint.setObjectName("detail")
+        hint.setWordWrap(True)
+        toggle.setAccessibleDescription(hint.text())
         if self.settings_mode:
             self.body.addWidget(toggle)
+            self.body.addWidget(hint)
             return
 
         row = QHBoxLayout()
@@ -5089,7 +5309,7 @@ class InstallerWindow(OpaqueSurface):
         preview.setStyleSheet("QLabel#spotlightPreview { background: palette(base); "
                               "color: palette(text); border: 1px solid palette(mid); border-radius: 13px; }")
         # Keep the sample steady when switching between the two localized prompts.
-        prompts = (self.t("Spotlight Search"), self.t("Search or Ask"))
+        prompts = (self.t("Applications"), self.t("Search or Ask"))
         preview.setFixedWidth(max(preview.fontMetrics().horizontalAdvance(text) for text in prompts) + 24)
         def show_mode(smart):
             preview.setText(prompts[smart])
@@ -5099,8 +5319,58 @@ class InstallerWindow(OpaqueSurface):
         row.addWidget(preview)
         row.addWidget(toggle)
         self.body.addLayout(row)
+        self.body.addWidget(hint)
+
+    def top_bar_options(self):
+        from installer_choices import save_top_bar
+
+        enabled = self.checkbox("panel", "Top bar")
+        row = QHBoxLayout()
+        label = self.label("Text and icon color")
+        row.addWidget(label, 1)
+        mode = GlassComboBox()
+        mode.setObjectName("panel-contrast")
+        mode.setFont(relative_font(self, .76 if self.settings_mode else .86))
+        if self.settings_mode:
+            mode.setFixedWidth(PREFERENCE_SELECTOR_WIDTH)
+        mode.setAccessibleName(label.text())
+        label.setBuddy(mode)
+        for value, caption in PANEL_CONTRASTS.items():
+            mode.addItem(self.t(caption), value)
+        # A custom color from an older installation remains active until changed.
+        mode.setPlaceholderText(self.choices["panel_color"].upper())
+        mode.setCurrentIndex(mode.findData(panel_contrast_choice(self.choices)))
+        row.addWidget(mode)
+        self.body.addLayout(row)
+
+        def change(index):
+            value = mode.itemData(index)
+            fixed = value.startswith("#")
+            updates = {"panel_color": value} if fixed else {}
+            updates["panel_contrast"] = "fixed" if fixed else value
+            if self.settings_mode:
+                if not all(save_top_bar(key, setting) for key, setting in updates.items()):
+                    self.refresh_panel_contrast()
+                    mode.setCurrentIndex(mode.findData(panel_contrast_choice(self.choices)))
+                    QMessageBox.warning(self, self.t("Top bar"), self.t("Save failed"))
+                    return
+                if self.settings_baseline is not None:
+                    self.settings_baseline.update(updates)
+            self.choices.update(updates)
+            self.update_settings_review()
+
+        mode.activated.connect(change)
+        for control in (label, mode):
+            control.setEnabled(enabled.isChecked())
+            enabled.toggled.connect(control.setEnabled)
+        settings = self.checkbox("install_settings", "Install Liquid KDE Settings")
+        route = self.apple_menu_settings()
+        route.setEnabled(settings.isChecked())
+        settings.toggled.connect(route.setEnabled)
+        self.body.addWidget(route)
 
     def page_layout(self):
+        self.scale_selector("dock_scale", "Dock scale")
         row = QHBoxLayout()
         label = self.label("Dock visibility")
         row.addWidget(label, 1)
@@ -5121,7 +5391,7 @@ class InstallerWindow(OpaqueSurface):
 
         from installer_choices import dock_recents_enabled, save_dock_recents
         self.body.addWidget(self.live_preference_switch(
-            "dock_show_recents", "Show the three most recent apps in the Dock",
+            "dock_show_recents", "Show recent apps in the Dock",
             dock_recents_enabled, save_dock_recents, "Could not save the Dock preference."))
 
         button = GlassButton(self.t("Edit…" if self.settings_mode else "Dock apps…"))
@@ -5130,6 +5400,7 @@ class InstallerWindow(OpaqueSurface):
         reset = GlassButton(self.t("Reset layout" if self.settings_mode else "Reset Dock and panel customization") + "…")
         reset.setObjectName("reset-dock")
         reset.clicked.connect(self.edit_layout_reset)
+        self.top_bar_options()
         if not self.settings_mode and self.page == "desktop":
             actions = QHBoxLayout()
             actions.addStretch()
@@ -5370,9 +5641,15 @@ class InstallerWindow(OpaqueSurface):
     def page_firefox(self):
         if self.settings_mode:
             self.settings_switch("firefox", "Apply the theme")
-            return
-        self.radio("firefox", [(True, "Apply the theme"), (False, "Keep Firefox as it is")],
-                   inline=self.page == "applications")
+        else:
+            self.radio("firefox", [(True, "Apply the theme"), (False, "Keep Firefox as it is")],
+                       inline=self.page == "applications")
+        self.firefox_swipe = self.checkbox("firefox_swipe", "Animate two-finger history swipes")
+        self.firefox_swipe.setEnabled(self.choices["firefox"])
+        note = self.label("Native Firefox only. Installs system-wide AutoConfig. Restart Firefox to apply.")
+        note.setWordWrap(True)
+        note.setFont(relative_font(self, .78))
+        self.body.addWidget(note)
 
     def page_files(self):
         options = [("nautilus", "Install Nautilus"), ("dolphin", "Use Dolphin"), ("keep", "Keep my file manager")]
@@ -5393,29 +5670,63 @@ class InstallerWindow(OpaqueSurface):
         self.bookmarks = self.checkbox("nautilus_bookmarks", "Add folder shortcuts to the sidebar")
         self.bookmarks.setVisible(self.choices["files"] == "nautilus")
 
-    def settings_switch(self, key, title, *, layout=None):
+    def settings_switch(self, key, title):
         switch = SettingsSwitch(self.t(title))
         switch.setFont(relative_font(self, .78, QFont.Weight.Medium))
         switch.setObjectName(f"choice-{key}")
         switch.setChecked(self.choices[key])
         self.bind_choice(key, True, switch)
         switch.clicked.connect(lambda value: self.select(key, value))
-        (self.body if layout is None else layout).addWidget(switch)
+        self.body.addWidget(switch)
 
     def page_boot(self):
-        if self.settings_mode:
-            self.settings_switch("plymouth", "Use the theme animation")
-        size = 120 if self.settings_mode else 80
-        preview = self.image("boot-preview.png", width=size, height=size)
-        preview.setObjectName("bootAnimationPreview")
-        if self.settings_mode:
-            self.body.addWidget(preview, alignment=Qt.AlignmentFlag.AlignHCenter)
-            return
-        row = QHBoxLayout()
-        preview.setFixedWidth(size)
-        row.addWidget(preview)
-        self.settings_switch("plymouth", "Use the theme animation", layout=row)
-        self.body.addLayout(row)
+        from boot_icons import render
+
+        self.body.addWidget(self.label("Boot icon"))
+        strip, selector = self.image_gallery("Boot icon")
+        selector.setSpacing(3)
+        self.body.addWidget(strip)
+        group = QButtonGroup(strip)
+        self.groups.append(group)
+        current = selected_icon(self.choices)
+
+        def sample(value):
+            canvas = QPixmap(156, 96)
+            canvas.fill(QColor("#191919"))
+            painter = QPainter(canvas)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(Qt.GlobalColor.white, 2.2, cap=Qt.PenCapStyle.RoundCap))
+            if value == "auto":
+                for radius in (20, 14, 4):
+                    painter.drawEllipse(QPointF(78, 48), radius, radius)
+            elif value == "keep":
+                path = QPainterPath(QPointF(64, 40))
+                path.lineTo(83, 40)
+                path.cubicTo(101, 40, 101, 65, 83, 65)
+                path.lineTo(75, 65)
+                path.moveTo(70, 33)
+                path.lineTo(63, 40)
+                path.lineTo(70, 47)
+                painter.drawPath(path)
+            else:
+                painter.drawImage(50, 20, render(value, 56))
+            painter.end()
+            return QIcon(canvas)
+
+        def choose(value):
+            if value != "keep":
+                self.update_choice("boot_icon", value)
+            self.update_choice("plymouth", value != "keep")
+
+        for key, caption in BOOT_ICONS.items():
+            button = self.image_choice(selector, group, "choice-boot_icon-" + key, caption, sample(key))
+            button.setFixedWidth(max(button.width(), button.fontMetrics().horizontalAdvance(button.text()) + 8))
+            button.setChecked(key == current)
+            button.clicked.connect(lambda _, value=key: choose(value))
+            if key == current:
+                QTimer.singleShot(0, lambda target=button: strip.ensureWidgetVisible(target, 4, 0)
+                                  if not sip.isdeleted(target) else None)
+        strip.setFixedHeight(button.height() + strip.horizontalScrollBar().sizeHint().height())
 
     def page_oled(self):
         if self.settings_mode:
@@ -5478,15 +5789,19 @@ class InstallerWindow(OpaqueSurface):
             if self.review_version:
                 self.body.addWidget(section_heading(self, self.update_title(), top=0))
             labels = PANEL_LABELS | {
+                "install_settings": "Install Liquid KDE Settings",
                 "panel": "Top bar", "dock": "Dock", "reset_layout": "Reset Dock and panel customization",
                 "dock_apps": "Dock apps", "dock_appearance": "Dock appearance",
                 "dock_apps_source": "Dock apps", "dock_add_flathub": "Allow adding Flathub for my user if it is missing",
                 "desktop_widget_selection": "Widgets to install",
-                "plymouth": "Boot animation", "oled_care": "OLED protection",
+                "boot_icon": "Boot icon", "oled_care": "OLED protection",
                 "oled_interval": "Interval (minutes)", "oled_max_shift": "Maximum shift (pixels)",
                 "nautilus_bookmarks": "Add folder shortcuts to the sidebar",
+                "firefox_swipe": "Animate two-finger history swipes",
             }
             def caption(key, value):
+                if key == "boot_icon":
+                    return self.t(BOOT_ICONS[value])
                 if key == "fonts":
                     return self.t("SF Pro" if value else "Keep my fonts")
                 if isinstance(value, bool):
@@ -5507,6 +5822,8 @@ class InstallerWindow(OpaqueSurface):
                 line = QHBoxLayout()
                 line.addWidget(self.label(labels.get(key, key)), 1)
                 before, after = self.settings_baseline[key], self.choices[key]
+                if key == "boot_icon":
+                    before, after = selected_icon(self.settings_baseline), selected_icon(self.choices)
                 value = self.label("")
                 value.setTextFormat(Qt.TextFormat.PlainText)
                 value.setText(caption(key, before) + " → " + caption(key, after))
@@ -5563,23 +5880,33 @@ class InstallerWindow(OpaqueSurface):
             desktop = self.t("Keep current layout")
         elif desktop:
             desktop = self.t("Reset layout") + ": " + desktop
+        if not c["panel"]:
+            desktop += " · " + self.t("Top bar") + " " + enabled("panel")
+        elif c["panel_contrast"] != "dynamic":
+            caption = PANEL_CONTRASTS.get(panel_contrast_choice(c))
+            desktop += " · " + (self.t(caption) if caption else c["panel_color"].upper())
         rows = (
             ("appearance", "Appearance", value("appearance"), "appearance"),
             ("icons", "Icons", value("icons"), "icons"),
             ("color", "Color", value("color"), "icons"),
             ("wallpaper", "Background", value("wallpaper"), "wallpaper"),
             ("desktop_widgets", "Desktop widgets", enabled("desktop_widgets"), "desktop_widgets"),
-            ("launcher", "Always show smart Spotlight", enabled("always_show_spotlight"), "launcher"),
+            ("launcher_scale", "Spotlight and launcher scale", self.scale_caption(c["launcher_scale"]), "launcher"),
+            ("dock_scale", "Dock scale", self.scale_caption(c["dock_scale"]), "layout"),
+            ("launcher", "Siri AI", enabled("always_show_spotlight"), "launcher"),
+            ("liquid_menu_settings", "Apple menu" if c["install_settings"] else "Install Liquid KDE Settings",
+             self.t("Themed settings" if c["liquid_menu_settings"] else "KDE System Settings")
+             if c["install_settings"] else enabled("install_settings"), "layout"),
             ("panel", "Desktop", desktop or self.t("Keep"), "layout"),
             ("dock_apps", "Dock apps", self.dock_app_summary() + (" · " + self.t("macOS-style Dock icons" if c["dock_appearance"] == "macos" else "Application icons") if not keep_layout and c["dock"] and c["dock_appearance"] not in ("auto", "keep") else ""), "layout"),
             ("window_controls", "Window controls", value("window_controls"), "window_controls"),
             ("button_position", "Window buttons", value("button_position"), "button_position"),
             ("shadows", "Window shadows", value("shadows"), "shadows"),
             ("fonts", "Fonts", self.t("Theme fonts" if c["fonts"] else "Keep"), "fonts"),
-            ("firefox", "Firefox", enabled("firefox"), "firefox"),
+            ("firefox", "Firefox", self.t("Theme and swipe animation") if c["firefox_swipe"] else enabled("firefox"), "firefox"),
             ("files", "Files", self.t("Keep my file manager") if c["files"] == "keep" else value("files"), "files"),
             ("glass_style", "Glass", glass_label, "glass_style"),
-            ("plymouth", "Boot", enabled("plymouth"), "boot"),
+            ("plymouth", "Boot icon", self.t(BOOT_ICONS[selected_icon(c)]), "boot"),
             ("oled_care", "OLED", enabled("oled_care"), "oled"),
         )
         card = self.option_card()
@@ -5630,7 +5957,7 @@ class InstallerWindow(OpaqueSurface):
         if c["files"] in ("nautilus", "dolphin"):
             notices.append(self.t("{manager} will be set as your default file manager.").format(manager=value("files")))
         if c["plymouth"]:
-            notices.append(self.t("The theme will replace your boot animation."))
+            notices.append(self.t("The selected icon will appear at startup."))
         if notices:
             dark = self.palette().window().color().lightnessF() <= .5
             red = "#ff9994" if dark else "#a32322"
@@ -5685,7 +6012,14 @@ class InstallerWindow(OpaqueSurface):
         save.setObjectName("saveInstallationLog")
         save.clicked.connect(self.save_log)
         controls.addWidget(save)
-        for button in (self.details_toggle, copy, save):
+        actions = [self.details_toggle, copy, save]
+        if self.page != "progress":
+            share = QPushButton(self.t("Share log…"))
+            share.setObjectName("shareInstallationLog")
+            share.clicked.connect(self.report_bug)
+            controls.addWidget(share)
+            actions.append(share)
+        for button in actions:
             button.setFlat(True)
             button.setFont(relative_font(self, .85))
             button.setStyleSheet(f"border:0; background:transparent; color:{self.accent}; padding:4px 0;")
@@ -5735,6 +6069,35 @@ class InstallerWindow(OpaqueSurface):
         self.details_toggle.toggled.connect(expanded)
         self.details_toggle.setChecked(self._details_expanded)
         expanded(self._details_expanded)
+
+    def report_bug(self):
+        dialog = self.settings_dialog("Report a bug")
+        dialog.resize(580, 400)
+        body = QVBoxLayout(dialog)
+        body.addWidget(self.label("Review the log, then paste it into a public GitHub issue."))
+        preview = QPlainTextEdit(dialog)
+        preview.setAccessibleName(self.t("Installation details"))
+        preview.setFont(self._log_font)
+        text = self.bridge.diagnosticText()
+        home = str(Path.home())
+        if home != "/":
+            text = re.sub(re.escape(home) + r"(?=/|\s|$)", "~", text)
+        preview.setPlainText(text)
+        body.addWidget(preview)
+        buttons = QDialogButtonBox(dialog)
+        cancel = GlassButton(self.t("Cancel"))
+        share = GlassButton(self.t("Copy and open GitHub"))
+        buttons.addButton(cancel, QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.addButton(share, QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        body.addWidget(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            QApplication.clipboard().setText(preview.toPlainText())
+            issue = QUrl(f"https://github.com/lestercorderomurillo/macos-{self.asset_edition}-liquid-kde/issues/new")
+            if not QDesktopServices.openUrl(issue):
+                QMessageBox.warning(self, self.t("Report a bug"), issue.toString())
+        dialog.deleteLater()
 
     def save_log(self):
         path, _ = QFileDialog.getSaveFileName(self, self.t("Save installation log"), "installation.log", self.t("Log files (*.log);;All files (*)"))
@@ -5857,9 +6220,9 @@ class InstallerWindow(OpaqueSurface):
             title = self.t("Removing {edition}" if self.action == "uninstall" else "Installing {edition}").format(edition=self.edition)
             spotlight = self.t("Enabled" if self.choices["always_show_spotlight"] else "Disabled")
             context = " · ".join((self.t(self.choices["appearance"].capitalize()),
-                                  self.t("Always show smart Spotlight"), spotlight))
+                                  self.t("Siri AI"), spotlight))
             if self.review_version:
-                title = self.t("Software Update") + " · " + self.update_title()
+                title = self.t("Software Update")
             text = title + '\n' + context + '\n\n' + self.bridge.summary.text(self.t)
             if self.bridge.statusMessage:
                 text += '\n\n' + self.bridge.statusMessage
@@ -5890,6 +6253,8 @@ class InstallerWindow(OpaqueSurface):
         self.body.addWidget(self.label(title, heading=True))
         if skipped:
             self.body.addWidget(self.label("Desktop preferences were left unchanged."))
+        if self.choices["install_settings"]:
+            self.body.addWidget(self.apple_menu_settings())
         self.completion()
 
     def page_removed(self):
@@ -5910,7 +6275,7 @@ class InstallerWindow(OpaqueSurface):
             line = self.label("•  " + self.t(text))
             self.body.addWidget(line)
         self.body.addSpacing(8)
-        self.body.addWidget(self.label("The desktop will return to Breeze. Previous settings are restored where a backup exists."))
+        self.body.addWidget(self.label("Restore the saved desktop settings? Older installations without a backup use Breeze."))
         note = self.label("Your documents and personal applications are kept.")
         note.setObjectName("detail"); self.body.addWidget(note)
 
@@ -5976,7 +6341,12 @@ class InstallerWindow(OpaqueSurface):
         if self.page in MATERIAL_PAGES:
             return
         if self.page == "done" and self.install_activated():
-            self.reopen_settings_section = self.settings_history[self.settings_index][0] if self.reconfiguring else "theme"
+            from installer_choices import liquid_menu_settings
+            if not liquid_menu_settings():
+                if self.open_system_settings():
+                    self.close()
+                return
+            self.reopen_settings_section = self.settings_history[self.settings_index][0] if self.reconfiguring else "general"
             if self.reopen_settings_section in MATERIAL_PAGES:
                 self.reopen_settings_section = "theme"
             self.close()
@@ -5994,7 +6364,7 @@ class InstallerWindow(OpaqueSurface):
                 self.action = "uninstall" if self.page == "uninstall" else "install"
             choices = dict(self.choices)
             if self.action == "install" and choices["reset_layout"]:
-                choices.update(panel=True, dock=True)
+                choices.update(dock=True)
             self.bridge.setChoices(validate(choices))
             self.apply_start_progress = None
             self.transition_dismissed = False

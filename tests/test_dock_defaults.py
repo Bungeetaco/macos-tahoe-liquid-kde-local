@@ -155,10 +155,10 @@ def test_dock_aliases_preserve_dedicated_artwork(tmp_path):
     assert dedicated.read_text() == 'dedicated artwork'
 
 
-def existing_dock(pins, revision=0, screen=0):
+def existing_dock(pins, revision=0, screen=0, task_type=layout.MAC_TASKS_ID):
     return (
         'var dock = new Panel(); dock.location = "bottom"; dock.screen = ' + str(screen) + ';'
-        'var task = dock.addWidget(' + json.dumps(layout.MAC_TASKS_ID) + ');'
+        'var task = dock.addWidget(' + json.dumps(task_type) + ');'
         'task.writeConfig("launchers", ' + json.dumps(pins) + ');'
         'task.writeConfig("dockPresetRevision", ' + str(revision) + ');'
     )
@@ -494,6 +494,34 @@ for (let screen = 0; screen < screenCount; screen++) {
     execute(scenario, APPS)
 
 
+def test_top_bar_opt_out_survives_repair_and_preserves_custom_panels(monkeypatch):
+    scripts = []
+    monkeypatch.setattr(layout, "evaluate_panel_transaction", lambda script: scripts.append(script) or True)
+    monkeypatch.setattr(layout, "_ensure_panel_colorizer", lambda: None)
+    for enabled in (False, True):
+        monkeypatch.setenv("MTTKDE_WIZARD_OPTIONS", json.dumps({"panel": enabled, "reset_layout": False}))
+        layout.set_top_bar()
+    disable, enable = scripts
+    repair = layout.panel_repair_script({"panel": False})
+    scenario = """
+function print(text) {}
+var custom = new Panel();
+custom.screen = 0;
+custom.location = "top";
+custom.addWidget("custom.clock");
+""" + enable + enable + """
+if (created.length !== 2 || created[1].screen !== 1) throw Error("Expected only one bar");
+""" + disable + """
+if (created.length !== 1 || created[0] !== custom) throw Error("Unexpected panel removal");
+""" + repair + repair + """
+if (created.length !== 2 || created[1].location !== "bottom") throw Error("Repair recreated the bar");
+var savedDock = created[1];
+""" + enable + disable + """
+if (created.length !== 2 || created[0] !== custom || created[1] !== savedDock) throw Error("Dock changed");
+"""
+    execute(scenario, APPS)
+
+
 def test_failed_panel_repair_removes_only_its_own_panels():
     repair = layout.panel_repair_script({"launcher": "keep", "dock_visibility": "none"})
     scenario = """
@@ -520,3 +548,60 @@ try {
 if (created.length !== 1 || created[0] !== original) throw Error("Partial layout after repair");
 """
     execute(scenario, [])
+
+
+@pytest.mark.parametrize("task_type", [layout.MAC_TASKS_ID, "org.kde.mac.tahoe.liquid.taskmanager"])
+def test_repair_waits_for_existing_dock_on_disconnected_screen(task_type):
+    repair = layout.panel_repair_script({"launcher": "keep"})
+    scenario = existing_dock([], screen=-1, task_type=task_type) + "try {" + repair + """
+        throw Error("Expected repair to wait");
+    } catch (error) {
+        if (!String(error).includes("Dock screen is unavailable")) throw error;
+    }
+    if (created.length !== 1) throw Error("Repair created a duplicate");
+    """
+    execute(scenario, [])
+
+
+def test_failed_reinstall_removes_new_panels_and_keeps_original_dock():
+    scenario = existing_dock(["preferred://browser"]) + """
+    var original = dock;
+    var makePanel = Panel;
+    Panel = function () {
+        const panel = new makePanel();
+        const add = panel.addWidget;
+        panel.addWidget = type => type.includes("trashcan") ? null : add.call(panel, type);
+        return panel;
+    };
+    try {
+    """ + layout.LAYOUT_SCRIPT.read_text() + """
+    } catch (error) {}
+    if (created.length !== 1 || created[0] !== original) throw Error("Partial reinstall");
+    """
+    assert execute(scenario, APPS)[0][0]["pins"] == ["preferred://browser"]
+
+
+@pytest.mark.parametrize("screens", [1, 2, 4])
+def test_dock_lifecycle_survives_screen_changes_and_dock_disabled(screens):
+    install = layout.LAYOUT_SCRIPT.read_text()
+    uninstall = layout.LAYOUT_RESET.read_text()
+    scenario = f"screenCount = {screens};" + """
+function assertLayout(bars, dockType) {
+    const bottom = panels().filter(p => p.location === "bottom");
+    if (panels().length !== bars + (dockType ? 1 : 0) ||
+            bottom.length !== (dockType ? 1 : 0)) throw Error("Unexpected panel count");
+    if (dockType && !bottom[0].widgetIds.some(id => bottom[0].widgetById(id).type === dockType))
+        throw Error("Unexpected Dock");
+    if (dockType === project && !bottom[0].floating) throw Error("Dock is not floating");
+}
+var project = "org.kde.mac.tahoe.liquid.icontasks";
+var stock = "org.kde.plasma.icontasks";
+"""
+    scenario += install + "assertLayout(screenCount, project);"
+    scenario += "screenCount = 1;" + uninstall + "assertLayout(0, stock);"
+    scenario += uninstall + "assertLayout(0, stock);"
+    scenario += "var mttkdeDock = false;" + install + "assertLayout(1, null);"
+    scenario += "mttkdeDock = true;" + install + "assertLayout(1, project);"
+    scenario += existing_dock([], screen=-1) + "dock.floating = false;"
+    scenario += install + "assertLayout(1, project);"
+    execute(scenario, APPS)

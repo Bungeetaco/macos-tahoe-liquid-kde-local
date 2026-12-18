@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi" aria-current="page">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@
 ### डेमो
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Iridescence वॉलपेपर और Liquid Glass पूर्वावलोकन के साथ Golden Gate की दिखावट सेटिंग" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Iridescence वॉलपेपर और Liquid Glass पूर्वावलोकन के साथ Golden Gate की दिखावट सेटिंग और खुला नियंत्रण केंद्र" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Tahoe इंस्टॉलर की स्वागत स्क्रीन से इंस्टॉलेशन सारांश तक" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 Spotlight खोलने के लिए **Alt+Space** दबाएँ, या मेनू बार में Spotlight और Search or Ask इस्तेमाल करें।
+
+### थीम अपडेट करें
+
+Apple मेनू में **सिस्टम सेटिंग्स…** → **सामान्य** → **सॉफ़्टवेयर अपडेट** खोलें। **अपडेट जाँचें** पर क्लिक करें। अपडेट उपलब्ध होने पर **अभी अपडेट करें** चुनें।
+
+![सॉफ़्टवेयर अपडेट](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+इस उदाहरण में **Up to date** का अर्थ है कि चुने गए चैनल की नवीनतम थीम पहले से इंस्टॉल है।
+
+KDE की पारंपरिक सेटिंग खोलने के लिए **सिस्टम सेटिंग्स…** → **सामान्य** → **KDE सिस्टम सेटिंग्स खोलें** पर जाएँ।
+
+अगर Plasma बार-बार रीस्टार्ट होता है, तो **सामान्य → बग की रिपोर्ट करें** में हाल की घटनाएँ देखें। पहली घटना के बाद डेस्कटॉप पर `crash_logs/plasma-events.log` खोलें। अगर सेटिंग्स नहीं खुलतीं, तो टर्मिनल में `~/.local/bin/mac-tahoe-theme-switch logs` चलाएँ। थीम आपके कंप्यूटर पर अधिकतम 4 KiB का लॉग रखती है। आप तय करते हैं कि क्या साझा करना है।
 
 <br>
 
@@ -156,6 +169,14 @@ Spotlight खोलने के लिए **Alt+Space** दबाएँ, या
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@ Spotlight खोलने के लिए **Alt+Space** दबाएँ, या
 - **डेस्कटॉप विजेटः** अपने डेस्कटॉप पर बंडल किए गए Liquid Glass विजेट जोड़ें और व्यवस्थित करें।
 - **सूचनाएंः** ग्लास बैनर और समूहबद्ध इतिहास, त्वरित क्रियाओं और जवाबों के साथ जहां ऐप्स उन्हें समर्थन करते हैं।
 - **क्लिपबोर्ड इतिहासः** कॉपी किए गए पाठ और छवियों को ढूंढें और उनका पुनः उपयोग करें, और उन वस्तुओं को पिन करें जिन्हें आप रखना चाहते हैं।
-- **एप्लिकेशन इंटीग्रेशनः** Nautilus में खोजकर्ता शैली ब्राउज़िंग, GTK मेनू एकीकरण और प्रोफ़ाइल बैकअप के साथ फ़ायरफ़ॉक्स थीम।
+- **एप्लिकेशन इंटीग्रेशनः** Nautilus में खोजकर्ता शैली ब्राउज़िंग, GTK मेनू एकीकरण और प्रोफ़ाइल बैकअप के साथ फ़ायरफ़ॉक्स थीम। Nautilus और सेटिंग्स में गोल कोनों वाला साइडबार विंडो के किनारे से थोड़ा अंदर है।
 - **सिस्टम की जानकारी और प्रारंभः** एक थीम प्रणाली सूचना विंडो और एक वैकल्पिक मिलान बूट स्प्लैश।
 - **सेटअप और रिकवरीः** एक ग्राफिकल इंस्टॉलर जिसमें बंडल थीम संपत्ति, अपडेट और सेटिंग्स बैकअप हैं जिन्हें अनइंस्टॉल करने पर बहाल किया जा सकता है।
 - **भाषाएँः** सेटिंग्स में इंस्टॉलर भाषा चुनें. प्लाज्मा विजेट डेस्कटॉप भाषा का अनुसरण करते हैं।
@@ -207,6 +228,7 @@ Git की कार्यशील प्रति और अपने स्�
 | 🇫🇷 Français | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italiano | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 यूक्रेनी | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日本語 | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 한국어 | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 العربية | ![उपलब्ध](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ mac-tahoe-oled-care status
 
 `./vm debian` आधिकारिक डेबियन परीक्षण (फोर्की) क्लाउड छवि का उपयोग करता है, अपने SHA-512 चेकसम को सत्यापित करता है, और एक प्लाज्मा डेस्कटॉप प्रदान करता है। लॉग इन करें `tester` पासवर्ड के साथ `tester`(स) SSH पर उपलब्ध है `127.0.0.1:2232`. . इंस्टॉलर एक लिखित अतिथि प्रतिलिपि से खुलता है `/home/tester/macos-tahoe-liquid-kde`(स) मेजबान रिपॉजिटरी केवल पढ़ने के लिए स्थापित है। उपयोग `./vm debian --clean` एक बार में पाहुन को खरोंच से पुनर्निर्माण करने के लिए।
 
-इस तालिका में सभी 11 वितरणों ने लाइव वीएम योग्यता उत्तीर्ण की। समीक्षा किए गए स्क्रीनशॉट और परीक्षण परिणामों के लिए एक स्थिति बैज चुनें।
-
-| | नाम | स्थिति |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | डेबियन परीक्षण / सिड (प्लाज्मा 6.6+) | [![VM सत्यापित](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[स्थिति · VM · v0.106.8](tests/vm/PROOF.md)
 
 **निक्सोस और होम मैनेजर (परीक्षण)**
 
@@ -400,4 +408,4 @@ macOS का चिह्न, शामिल वॉलपेपर, सिस�
 </details>
 
 
-[इंस्टॉलर स्क्रीनशॉट और परीक्षण](TESTING.md).
+[इंस्टॉलर परीक्षण](TESTING.md).

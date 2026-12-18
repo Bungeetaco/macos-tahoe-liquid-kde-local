@@ -18,6 +18,9 @@ msgstr[0] "업데이트 %1개"
 msgid "&Copy"
 msgstr "복사(&C)"
 
+msgid "&Desktop"
+msgstr "바탕 화면(&D)"
+
 msgid "&Edit"
 msgstr "편집(&E)"
 
@@ -42,9 +45,6 @@ msgstr "실행 취소(&U)"
 msgid "&View"
 msgstr "보기(&V)"
 
-msgid "1 update"
-msgstr "업데이트 1개"
-
 msgid "About %1"
 msgstr "%1 정보"
 
@@ -56,6 +56,9 @@ msgstr "이 컴퓨터에 관한 것:"
 
 msgid "About window:"
 msgstr "창문에 대해"
+
+msgid "Adapt to wallpaper"
+msgstr "배경 화면에 맞춤"
 
 msgid "App Store:"
 msgstr "앱 스토어:"
@@ -80,6 +83,9 @@ msgstr "배치"
 
 msgid "Automatic"
 msgstr "자동"
+
+msgid "Black"
+msgstr "검은색"
 
 msgid "Bottom"
 msgstr "아래"
@@ -158,6 +164,9 @@ msgstr "채우기"
 
 msgid "Finder"
 msgstr "Finder"
+
+msgid "Follow theme"
+msgstr "테마 따르기"
 
 msgid "Force Quit:"
 msgstr "강제 중단:"
@@ -327,6 +336,9 @@ msgstr "시스템 설정…"
 msgid "System menu"
 msgstr "시스템 메뉴"
 
+msgid "Text Color"
+msgstr "텍스트 색상"
+
 msgid "Top"
 msgstr "위"
 
@@ -359,6 +371,9 @@ msgstr "시스템 설정 열기"
 
 msgid "Water"
 msgstr "물"
+
+msgid "White"
+msgstr "흰색"
 
 msgid "Window"
 msgstr "윈도우"

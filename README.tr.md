@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@ Bu proje, KDE masaüstü bilgisayarınızın görünümünü ve görünümünü 
 ### Demo
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Iridescence duvar kâğıdı ve Liquid Glass önizlemesiyle Golden Gate görünüm ayarları" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Iridescence duvar kâğıdı ve Liquid Glass önizlemesiyle Golden Gate görünüm ayarları ve açık Denetim Merkezi" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Karşılama ekranından kurulum özetine kadar Tahoe yükleyicisi" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 Spotlight'ı açmak için **Alt+Boşluk** tuşlarına basın veya menü çubuğunda Spotlight ve Search or Ask'ı kullanın.
+
+### Temayı güncelleme
+
+Apple menüsünden **Sistem Ayarları…** → **Genel** → **Yazılım Güncellemesi** yolunu izleyin. **Güncellemeleri denetle** düğmesine, güncelleme varsa ardından **Şimdi güncelle** düğmesine tıklayın.
+
+![Yazılım Güncellemesi](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+Bu örnekte **Up to date**, seçili kanal için temanın güncel olduğunu gösterir.
+
+Klasik KDE ayarlarını açmak için **Sistem Ayarları…** → **Genel** → **KDE Sistem Ayarlarını aç** yolunu izleyin.
+
+Plasma sürekli yeniden başlıyorsa **Genel → Hata bildir** bölümünden son olayları inceleyin. İlk olaydan sonra masaüstündeki `crash_logs/plasma-events.log` dosyasını açın. Ayarlar açılmıyorsa uçbirimde `~/.local/bin/mac-tahoe-theme-switch logs` komutunu çalıştırın. Tema bilgisayarınızda en fazla 4 KiB günlük verisi saklar. Neleri paylaşacağınıza siz karar verirsiniz.
 
 <br>
 
@@ -156,6 +169,14 @@ Tahoe ve Golden Gate'daki kod katılımcıları ve gazeteci yayınları:
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@ Tahoe ve Golden Gate'daki kod katılımcıları ve gazeteci yayınları:
 - **Masaüstü widgetleri:** Masaüstünüzde paketli Liquid Glass widgetlerini ekleyin ve düzenleyin.
 - **İletişimler:** Cam pankartlar ve gruplanmış geçmiş, uygulamaların desteklediği hızlı eylemler ve cevaplar ile.
 - **Kayıt tablosu geçmişi:** Kopyalandığınız metinleri, resimleri ve saklamak istediğiniz eşyaları bul ve tekrar kullanın.
-- **Uygulama entegrasyonu:** Nautilus'ta Finder tarzı tarama, GTK menü entegrasyonu ve profil yedeklemeleri ile Firefox teması.
+- **Uygulama entegrasyonu:** Nautilus'ta Finder tarzı tarama, GTK menü entegrasyonu ve profil yedeklemeleri ile Firefox teması. Nautilus ve Ayarlar’da köşeleri yuvarlatılmış kenar çubuğu ile pencere kenarı arasında boşluk bulunur.
 - **Sistem bilgisi ve başlatma:** Temalı bir sistem bilgi penceresi ve seçeneği eşleşen bir başlangıç sıçrayışı.
 - **Kurulum ve kurtarma:** Birleştirilmiş tema varlıkları, güncellemeler ve ayarların yedekleme yapısı ile bir grafik yükleyici, kurulumdan çıkarıldığında geri yüklenebilir.
 - **Diller:** Ayarlar'da kurulum dilini seçin. Plasma widgetleri masaüstü dilini izler.
@@ -207,6 +228,7 @@ Git çalışma kopyanızı ve yerel değişikliklerinizi koruyarak diskte yer a�
 | 🇫🇷 Français | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italiano | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 Ukraynaca | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日本語 | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 한국어 | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 العربية | ![Kullanılabilir](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ Temayu izole bir Plasma masaüstü ile deneyin.
 
 `./vm debian` resmi Debian test (Forky) bulut görüntüsünü kullanır, SHA-512 kontrol toplamını doğruluyor ve bir Plasma masaüstü sağlar. Giriş yap . `tester` Parola ile `tester`Dönüşüm SSH: `127.0.0.1:2232`- Hayır , hayır . Kurulucu yazılabilir bir misafir kopyasından açılır `/home/tester/macos-tahoe-liquid-kde`Dönüşüm Host deposu sadece okunur. Kullanım `./vm debian --clean` Bir kenara atılacak misafirleri sıfırdan yeniden inşa etmek için.
 
-Bu tabloda yer alan 11 dağıtım canlı VM kalifikasyonunu geçti. Tekrar gözden geçirilmiş ekran görüntüleri ve test sonuçları için bir durum badge seçin.
-
-| | Adı | Durum |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | Debian test / sid (Plasma 6.6+) | [![VM doğrulanmış](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[Durum · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS ve Home Manager (test)**
 
@@ -400,4 +408,4 @@ Eğer kredi eksikse, lütfen [bir sorun kaydı açın](https://github.com/lester
 </details>
 
 
-[Kurulum ekran görüntüleri ve test](TESTING.md).
+[Kurulum testleri](TESTING.md).

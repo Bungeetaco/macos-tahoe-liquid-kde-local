@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja" aria-current="page">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@
 ### デモ
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Iridescence の壁紙と Liquid Glass のプレビューを表示した Golden Gate の外観設定" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Iridescence の壁紙と Liquid Glass のプレビューを表示した Golden Gate の外観設定と、開いたコントロールセンター" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="ようこそ画面からインストール内容の確認までの Tahoe インストーラー" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 **Alt+Space** で Spotlight を開くか、メニューバーの Spotlight と Search or Ask を使います。
+
+### テーマを更新する
+
+Apple メニューから **システム設定…** → **全般** → **ソフトウェアアップデート** を開き、**アップデートを確認** をクリックします。更新がある場合は **今すぐ更新** を選びます。
+
+![ソフトウェアアップデート](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+この例の **Up to date** は、選択したチャンネルの最新版がインストールされていることを示します。
+
+従来の KDE の設定を開くには、**システム設定…** → **全般** → **KDE システム設定を開く** を選びます。
+
+Plasma が再起動を繰り返す場合は、**全般 → バグを報告** で最近のイベントを確認できます。最初のイベントが記録されると、デスクトップから `crash_logs/plasma-events.log` を開けます。設定が開かない場合は、端末で `~/.local/bin/mac-tahoe-theme-switch logs` を実行してください。ログは最大 4 KiB で、このコンピューターにのみ保存されます。共有する内容は自分で選べます。
 
 <br>
 
@@ -156,6 +169,14 @@
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@
 - **デスクトップウィジェット:** テーブルの上にLiquid Glass ウィジェットを追加して並べます.
 - **通知:** グラスバナーとグループ化された履歴, アプリがサポートする瞬時に迅速なアクションと応答を表示します
 - **クリップボードの歴史:** コピーされたテキストや画像を 見つけ,再利用し,保存したいアイテムをピンで押します
-- **アプリの統合:** Nautilus でFinder スタイルのブラウジング,GTK メニュー統合,プロフィールバックアップ付きの Firefox テーマ.
+- **アプリの統合:** Nautilus でFinder スタイルのブラウジング,GTK メニュー統合,プロフィールバックアップ付きの Firefox テーマ. Nautilus と設定では、角の丸いサイドバーとウィンドウの端の間に余白があります。
 - **システム情報と起動:** テーマシステム情報ウィンドウとオプションの対応ブートスプラッシュ
 - **設定と復元:** ダウンロード時に復元できる,テーマ資産,更新および設定バックアップをまとめたグラフィックインストーラ.
 - **言語:** 設定からインストーラ言語を選択します. プラズマウィジェットはデスクトップ言語に従います
@@ -207,6 +228,7 @@ Git の作業コピーとローカルの変更を残したままディスク容�
 | 🇫🇷 Français | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italiano | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 ウクライナ語 | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日本語 | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 한국어 | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 العربية | ![入手可能](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ mac-tahoe-oled-care status
 
 `./vm debian` 公式の Debian テスト (Forky) クラウドイメージを使用し,SHA-512 チェックサムを確認し,Plasma デスクトップを用意します. ログインする `tester` パスワード `tester`について SSH は `127.0.0.1:2232`やってみよう インストーラが書き込み可能なゲストコピーから開きます `/home/tester/macos-tahoe-liquid-kde`について ホストリポジトリは読み込みのみに搭載されている. 使用 `./vm debian --clean` 捨て客をゼロから再構築する
 
-この表の11つの配分は全て VM資格を通過した. レビューされたスクリーンショットとテスト結果のためのステータスバッジを選択します.
-
-| | 名前 | 状態 |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | デビアンテスト/sid (Plasma 6.6+) | [![VM 検証](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[状態 · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOSとホームマネージャー (テスト)**
 
@@ -400,4 +408,4 @@ macOS のエンブレム、同梱の壁紙、システムサウンド、SF Pro �
 </details>
 
 
-[インストーラースクリーンショットとテスト](TESTING.md).
+[インストーラーのテスト](TESTING.md).

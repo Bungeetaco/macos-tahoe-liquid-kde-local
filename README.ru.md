@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru" aria-current="page">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@
 ### Демонстрация
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Настройки оформления Golden Gate с обоями Iridescence и предпросмотром Liquid Glass" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Настройки оформления Golden Gate с обоями Iridescence и предпросмотром Liquid Glass с открытым Пунктом управления" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Установщик Tahoe, от приветствия до сводки параметров установки" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 Нажмите **Alt+Пробел**, чтобы открыть Spotlight, или используйте Spotlight и Search or Ask в строке меню.
+
+### Обновление темы
+
+В меню Apple откройте **Параметры системы…** → **Общие** → **Обновление ПО**. Нажмите **Проверить обновления**, затем **Обновить сейчас**, если доступно обновление.
+
+![Обновление ПО](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+В этом примере **Up to date** означает, что установлена последняя версия темы для выбранного канала.
+
+Чтобы открыть классические настройки KDE, выберите **Параметры системы…** → **Общие** → **Открыть параметры системы KDE**.
+
+Если Plasma постоянно перезапускается, посмотрите последние события в разделе **Общие → Сообщить об ошибке**. После первого события откройте на рабочем столе файл `crash_logs/plasma-events.log`. Если настройки не открываются, выполните `~/.local/bin/mac-tahoe-theme-switch logs` в терминале. Тема хранит на компьютере до 4 КиБ данных. Вы сами решаете, что отправлять.
 
 <br>
 
@@ -156,6 +169,14 @@
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@
 - **Виджеты рабочего стола:** размещайте виджеты Liquid Glass прямо на рабочем столе.
 - **Уведомления:** стеклянные баннеры и сгруппированная история с быстрыми действиями и ответами в поддерживаемых приложениях.
 - **История буфера обмена:** находите скопированный текст и изображения, используйте их снова и закрепляйте нужное.
-- **Интеграция с приложениями:** просмотр файлов в стиле Finder в Nautilus, интеграция меню GTK и тема Firefox с резервной копией профиля.
+- **Интеграция с приложениями:** просмотр файлов в стиле Finder в Nautilus, интеграция меню GTK и тема Firefox с резервной копией профиля. В Nautilus и настройках боковая панель имеет скруглённые углы и отступ от края окна.
 - **Информация о системе и загрузка:** окно сведений о системе и необязательная заставка загрузки в том же стиле.
 - **Установка и восстановление:** графический установщик со встроенными ресурсами темы, обновлениями и резервными копиями настроек, которые можно восстановить при удалении.
 - **Языки:** Язык установщика можно выбрать в настройках. Виджеты Plasma используют язык рабочего стола.
@@ -207,6 +228,7 @@ cd macos-tahoe-liquid-kde
 | 🇫🇷 Французский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Итальянский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 Украинский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 Японский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 Корейский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 Арабский | ![Доступен](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ mac-tahoe-oled-care status
 
 `./vm debian` использует официальный облачный образ Debian testing (Forky), проверяет его контрольную сумму SHA-512 и настраивает рабочий стол Plasma. Войдите как `tester` с паролем `tester`; SSH доступен по адресу `127.0.0.1:2232`. Установщик запускается из доступной для записи копии в гостевой системе, `/home/tester/macos-tahoe-liquid-kde`; репозиторий хоста подключается только для чтения. `./vm debian --clean` создаёт временную гостевую систему заново.
 
-Все одиннадцать дистрибутивов из таблицы прошли проверку на живой ВМ. Нажмите на значок статуса, чтобы посмотреть проверенные снимки экрана и результаты тестов.
-
-| | Название | Статус |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | Debian testing / sid (Plasma 6.6+) | [![Проверено на ВМ](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[Статус · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS и Home Manager (тестируется)**
 
@@ -401,4 +409,4 @@ nixpkgs.config.allowUnfreePredicate = pkg:
 </details>
 
 
-[Снимки экрана установщика и тесты](TESTING.md).
+[Тестирование установщика](TESTING.md).

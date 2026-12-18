@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@
 ### 演示
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="采用 Iridescence 壁纸并显示 Liquid Glass 预览的 Golden Gate 外观设置" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="采用 Iridescence 壁纸并显示 Liquid Glass 预览的 Golden Gate 外观设置，控制中心已打开" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Tahoe 安装程序，从欢迎页到安装摘要" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 按 **Alt+空格** 打开 Spotlight，或使用菜单栏中的 Spotlight 和 Search or Ask。
+
+### 更新主题
+
+从 Apple 菜单进入**系统设置…** → **常规** → **软件更新**，点击**检查更新**。如有更新，请点击**立即更新**。
+
+![软件更新](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+图中的 **Up to date** 表示当前主题已是所选渠道的最新版本。
+
+要打开经典 KDE 设置，请进入**系统设置…** → **常规** → **打开 KDE 系统设置**。
+
+如果 Plasma 反复重启，请在**常规 → 报告错误**中查看最近的事件。首次记录事件后，可从桌面打开 `crash_logs/plasma-events.log`。如果无法打开设置，请在终端运行 `~/.local/bin/mac-tahoe-theme-switch logs`。主题只在本机保存最多 4 KiB 的日志。你可以自行选择分享哪些内容。
 
 <br>
 
@@ -156,6 +169,14 @@ Tahoe 和 Golden Gate 的代码贡献者及问题报告者：
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@ Tahoe 和 Golden Gate 的代码贡献者及问题报告者：
 - **桌面小部件：**可将 Liquid Glass 小部件直接添加到桌面。
 - **通知：**玻璃风格的通知横幅和分组历史记录，在应用支持时可使用快捷操作和回复。
 - **剪贴板历史：**查找并重复使用复制过的文字和图片，也可以固定想保留的条目。
-- **应用集成：**Nautilus 提供 Finder 风格的文件浏览体验，并支持 GTK 菜单集成和带配置备份的 Firefox 主题。
+- **应用集成：**Nautilus 提供 Finder 风格的文件浏览体验，并支持 GTK 菜单集成和带配置备份的 Firefox 主题。 Nautilus 和设置中的圆角侧边栏与窗口边缘之间留有间距。
 - **系统信息与启动：**主题化的系统信息窗口和可选的配套启动画面。
 - **安装与恢复：**图形化安装程序随附主题资源，支持更新和设置备份，可在卸载时恢复设置。
 - **语言：** 可在设置中选择安装程序的语言。Plasma 小部件使用桌面的语言。
@@ -207,6 +228,7 @@ cd macos-tahoe-liquid-kde
 | 🇫🇷 法语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 意大利语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 俄语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 乌克兰语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 韩语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 阿拉伯语 | ![可用](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ mac-tahoe-oled-care status
 
 `./vm debian` 使用官方 Debian testing（Forky）云镜像，验证 SHA-512 校验和并配置 Plasma 桌面。以 `tester` 登录，密码为 `tester`；SSH 位于 `127.0.0.1:2232`。安装程序从来宾内可写副本 `/home/tester/macos-tahoe-liquid-kde` 打开；宿主仓库以只读方式挂载。使用 `./vm debian --clean` 从头重建一次性来宾。
 
-此表中的全部 11 个发行版均通过实际虚拟机验证。选择状态徽章以查看已审阅截图和测试结果。
-
-| | 名称 | 状态 |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | Debian testing / sid (Plasma 6.6+) | [![虚拟机已验证](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[状态 · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS 和 Home Manager（测试中）**
 
@@ -401,4 +409,4 @@ macOS 徽标、随附壁纸、系统声音及 SF Pro / SF Mono 字体仍属于 A
 </details>
 
 
-[安装程序截图与测试](TESTING.md)。
+[安装程序测试](TESTING.md)。

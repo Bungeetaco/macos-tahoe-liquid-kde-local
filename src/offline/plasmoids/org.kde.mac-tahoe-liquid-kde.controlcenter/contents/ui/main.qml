@@ -46,11 +46,11 @@ PlasmoidItem {
             onClicked: popup.toggle()
         }
         PanelButton {
-            visible: root.inMenuBar && !!root.searchLauncher
+            visible: root.inMenuBar && (root.searchLauncher?.siriEnabled ?? false)
             symbol: Qt.resolvedUrl("ai-assistance.svg")
             templateIcon: false
             iconSize: 18
-            label: i18nd("plasma_applet_org.kde.mac-tahoe-liquid-kde.launcher", "Search or Ask")
+            label: "Siri AI"
             onClicked: root.searchLauncher?.openFloatingSearch(true)
         }
     }
@@ -60,7 +60,10 @@ PlasmoidItem {
     // Keep the menu bar the same on every screen: tray icons and widget settings.
     property var menuBar: null
     readonly property bool inMenuBar: Plasmoid.location === PlasmaCore.Types.TopEdge && !!Plasmoid.containment
-    readonly property var searchLauncher: Native.DockMetrics.cells.find(cell => cell.applet?.openFloatingSearch)?.applet
+    readonly property var searchLauncher: {
+        const launchers = Native.DockMetrics.cells.filter(cell => cell.applet?.openFloatingSearch);
+        return (launchers.find(cell => cell.applet.screenGeometry === root.screenGeometry) ?? launchers[0])?.applet;
+    }
     function joinMenuBar() {
         if (Plasmoid.containment) Native.PresentationWidgets.observe(Plasmoid.containment.corona);
         if (menuBar) MenuBarSync.unregister(menuBar);

@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@ Questo progetto personalizza l'aspetto e la sensazione del desktop KDE su Linux.
 ### Demo
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Impostazioni di aspetto di Golden Gate con lo sfondo Iridescence e l’anteprima di Liquid Glass" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Impostazioni di aspetto di Golden Gate con lo sfondo Iridescence e l’anteprima di Liquid Glass con il Centro di Controllo aperto" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Programma di installazione di Tahoe, dal benvenuto al riepilogo" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 Premi **Alt+Spazio** per aprire Spotlight oppure usa Spotlight e Search or Ask nella barra dei menu.
+
+### Aggiornare il tema
+
+Dal menu Apple apri **Impostazioni di sistema...** → **Generale** → **Aggiornamento software**. Seleziona **Cerca aggiornamenti**, poi **Aggiorna ora** se è disponibile un aggiornamento.
+
+![Aggiornamento software](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+In questo esempio, **Up to date** indica che il tema è aggiornato per il canale selezionato.
+
+Per aprire le impostazioni classiche di KDE, vai a **Impostazioni di sistema...** → **Generale** → **Apri le impostazioni di sistema di KDE**.
+
+Se Plasma continua a riavviarsi, consulta gli eventi recenti in **Generale → Segnala un errore**. Dopo il primo evento, apri `crash_logs/plasma-events.log` sul desktop. Se le impostazioni non si aprono, esegui `~/.local/bin/mac-tahoe-theme-switch logs` nel terminale. Il tema conserva al massimo 4 KiB in locale. Decidi tu cosa condividere.
 
 <br>
 
@@ -156,6 +169,14 @@ I collaboratori del codice e i giornalisti di emissione in Tahoe e Golden Gate:
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@ I collaboratori del codice e i giornalisti di emissione in Tahoe e Golden Gate:
 - **Widget desktop:** Aggiungi e organizza i widget di Liquid Glass sul tuo desktop.
 - **Notifiche:** Banner di vetro e storia raggruppata, con azioni veloci e risposte in cui le app li supportano.
 - **Storia della clipboard:** Trova e riutilizza il testo copiato, le immagini e i punti di pin che vuoi conservare.
-- **Integrazione delle applicazioni:** Navigare in stile Finder in Nautilus, integrazione del menu GTK e Firefox con backup di profilo.
+- **Integrazione delle applicazioni:** Navigare in stile Finder in Nautilus, integrazione del menu GTK e Firefox con backup di profilo. In Nautilus e nelle Impostazioni, la barra laterale arrotondata è leggermente rientrata rispetto al bordo della finestra.
 - **Informazioni sul sistema e avvio:** Una finestra di informazioni a tema e un'opzione di accoppiamento.
 - **Impostazione e recupero:** Un'installazione grafica con risorse di tema, aggiornamenti e backup delle impostazioni che possono essere ripristinati dopo la disinstallazione.
 - **Lingue:** Scegli il linguaggio di installazione nelle impostazioni. I widget plasma seguono il linguaggio del desktop.
@@ -207,6 +228,7 @@ Per liberare spazio su disco conservando la copia Git e le modifiche locali:
 | 🇫🇷 Français | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italiano | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 Ucraino | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日本語 | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 한국어 | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 العربية | ![Disponibile](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ Prova il tema in un desktop Plasma isolato.
 
 `./vm debian` utilizza l'immagine cloud ufficiale di test Debian (Forky), verifica la somma di controllo SHA-512 e fornisce un desktop Plasma. Accedere come `tester` con la password `tester`- il SSH è disponibile su: `127.0.0.1:2232`- Non lo so . L'impianto si apre da una copia inviata scrivibile a `/home/tester/macos-tahoe-liquid-kde`- il il repository ospitante è montato solo per lettura. Utilizzare `./vm debian --clean` Per ricostruire il visitatore di scarto da zero.
 
-Tutte le undici distribuzioni di questa tabella hanno superato la qualifica VM in diretta. Selezionare un badge di stato per le screenshot e i risultati dei test esaminati.
-
-| | Nome | Stato |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | Test di Debian / sid (Plasma 6.6+) | [![Verificata la VM](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[Stato · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS e Home Manager (testo)**
 
@@ -400,4 +408,4 @@ Se manca un credito, per favore. [apri una segnalazione](https://github.com/lest
 </details>
 
 
-[Scatto di schermo e test dell'installazione](TESTING.md).
+[Test del programma di installazione](TESTING.md).

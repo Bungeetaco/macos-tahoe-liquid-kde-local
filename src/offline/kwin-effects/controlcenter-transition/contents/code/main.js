@@ -17,12 +17,13 @@ const LAUNCHER_MS = 340;
 
 function isLauncher(w) {
     return w && (w.windowClass || "").split(" ").some(name => name === "plasmashell" || name === "org.kde.plasmashell")
-        && ["mttkde-search", "mttkde-spotlight", "mttkde-apps"].includes(w.caption);
+        && ["mttkde-search", "mttkde-spotlight", "mttkde-spotlight-content", "mttkde-apps"].includes(w.caption);
 }
 
 function fadeLauncher(w, opening) {
     const role = opening ? Effect.WindowAddedGrabRole : Effect.WindowClosedGrabRole;
     effect.grab(w, role, true);
+    if (w.caption === "mttkde-apps") return;
     if (effects.hasActiveFullScreenEffect || (opening ? !w.visible : w.skipsCloseAnimation)) return;
     const duration = animationTime(LAUNCHER_MS);
     if (!duration) return;

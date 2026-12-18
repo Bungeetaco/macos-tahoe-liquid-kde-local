@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import shutil
 import subprocess
@@ -24,7 +25,14 @@ SCRIPTS_DIR = REPO / "src/scripts"
 sys.path.insert(0, str(SPOTLIGHT_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-import backends  # noqa: E402
+def import_payload(name):
+    # These files are installed verbatim and included in the component digest.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "dont_write_bytecode", True)
+        return importlib.import_module(name)
+
+
+backends = import_payload("backends")
 
 
 # ---- 1. Calculator / Math Evaluator Tests ----
@@ -171,7 +179,7 @@ def _get_qapp():
 
 def test_animation_physics_opening_and_expand() -> None:
     _get_qapp()
-    import spotlight_app
+    spotlight_app = import_payload("spotlight_app")
 
     # Opening scale settles cleanly to 1.0 by 160ms (no text jitter!)
     assert spotlight_app.ease_out_cubic(1.0) == 1.0
@@ -184,7 +192,7 @@ def test_animation_physics_opening_and_expand() -> None:
 def test_spotlight_typing_navigation_and_modes() -> None:
     _get_qapp()
     from PyQt6 import QtCore, QtGui
-    import spotlight_app
+    spotlight_app = import_payload("spotlight_app")
 
     w = spotlight_app.TahoeSpotlightWidget(bg_image=None)
     assert w.mode == "compact"
@@ -244,3 +252,95 @@ def test_native_blur_helper_compiles(tmp_path: Path) -> None:
     out_so = tmp_path / "libtahoe_blur.so"
     assert spotlight_step._build_blur_helper(out_so) is True
     assert out_so.is_file() and out_so.stat().st_size > 4096
+
+
+def test_spotlight_ukrainian_session_and_fallback(monkeypatch):
+    import runpy
+
+    for key in ("LC_ALL", "LC_MESSAGES"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("LANGUAGE", "uk_UA.UTF-8:en")
+    module = runpy.run_path(str(SPOTLIGHT_DIR / "spotlight_locale.py"))
+    translate = module["tr"]
+    assert translate("Applications") == "Програми"
+    assert translate("Run: {command}", command="echo 'ok'") == "Виконати: echo 'ok'"
+    assert translate("Untranslated") == "Untranslated"
+    monkeypatch.setenv("LC_MESSAGES", "en_US.UTF-8")
+    assert module["_catalog"]() == {}
+
+
+def test_spotlight_ukrainian_app_names_and_action_search(tmp_path, monkeypatch):
+    import spotlight_locale
+
+    monkeypatch.setenv("LC_ALL", "uk_UA.UTF-8")
+    monkeypatch.setattr(spotlight_locale, "_MESSAGES", spotlight_locale._catalog())
+    desktop = tmp_path / "browser.desktop"
+    desktop.write_text(
+        "[Desktop Entry]\nType=Application\nName=Browser\nName[fr]=Navigateur\n"
+        "Name[uk]=Переглядач\nGenericName=Web Browser\nKeywords[uk]=Мережа;\nExec=browser %U\n"
+    )
+    app = backends.AppIndex()._parse_desktop(desktop)
+    assert app.name == "Переглядач"
+    assert app.generic_name == "Web Browser" and app.keywords == "мережа;"
+    assert app.exec_cmd == "browser %U"
+
+    _get_qapp()
+    widget = import_payload("spotlight_app").TahoeSpotlightWidget(bg_image=None)
+    monkeypatch.setattr(backends, "search_files_baloo", lambda *args, **kwargs: [])
+    widget.mode = "actions"
+    widget.query = "Заблокувати"
+    widget._rebuild_current_list()
+    assert any(action.title == "Lock Screen" for action in widget.filtered_actions)
+    widget.mode = "search"
+    for widget.query in ("Lock Screen", "Заблокувати"):
+        widget._rebuild_current_list()
+        assert any(result.kind == "action" and result.title == "Заблокувати екран"
+                   for result in widget.results)
+    widget.close()
+
+
+def test_native_recent_files_bounded_and_cancellable(sandbox, tmp_path, launcher_popup_module):
+    """A superseded query must never displace the newest 40 distinct files."""
+    documents = sandbox / "Documents"
+    documents.mkdir()
+    (sandbox / ".config/user-dirs.dirs").write_text(
+        'XDG_DOCUMENTS_DIR="$HOME/Documents"\nXDG_DOWNLOAD_DIR="$HOME/Documents"\n')
+    for index in range(85):
+        path = documents / f"frame-{index:02}.png"
+        path.touch()
+        os.utime(path, (1000 + index, 1000 + index))
+    (documents / ".frame-99.png").touch()
+    (documents / "frame-98.png").symlink_to(documents / "frame-00.png")
+    (documents / "frame-97.png").mkdir()
+    baloo = tmp_path / "baloosearch6"
+    baloo.write_text('#!/bin/sh\n/bin/sleep 0.25\nprintf "%s\\n" "$HOME/Documents/frame-00.png"\n')
+    baloo.chmod(0o755)
+    qml = tmp_path / "RecentFiles.qml"
+    qml.write_text("""
+import QtQuick
+import org.kde.mac.tahoe.launcher as Native
+Item {
+    Native.SpotlightModel {
+        id: model
+        onResultsChanged: {
+            if (searchPending) return
+            if (rowCount() !== 40) return Qt.exit(1)
+            for (let i = 0; i < 40; ++i) {
+                if (!fileAt(i).toString().endsWith("/frame-" + (84-i) + ".png"))
+                    return Qt.exit(2)
+            }
+            Qt.exit(0)
+        }
+    }
+    Component.onCompleted: model.search("older", Native.SpotlightModel.Files)
+    Timer {
+        interval: 120; running: true
+        onTriggered: model.search("", Native.SpotlightModel.Files)
+    }
+}
+""")
+    env = os.environ | {"QML_IMPORT_PATH": str(launcher_popup_module), "QT_QPA_PLATFORM": "offscreen",
+                        "QT_QUICK_BACKEND": "software", "PATH": str(tmp_path)}
+    result = subprocess.run([str(launcher_popup_module.parent / "dockgeometryprobe"), str(qml)],
+                            env=env, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stdout + result.stderr

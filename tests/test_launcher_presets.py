@@ -233,6 +233,8 @@ def test_native_launcher_popup_presets(repo, tmp_path, monkeypatch, launcher_pop
             "Icon=application-x-executable\nCategories=Utility;\n"
         )
     (tmp_path / "config").mkdir()
+    # Dock Apps must open Applications even when the menu-bar Siri button is enabled.
+    (tmp_path / "config/mactahoelauncherrc").write_text("[Search]\nSmartSearchEnabled=true\n")
     (tmp_path / "config/plasmarc").write_text(f"[Theme]\nname=MacTahoeLiquidKde-{mode}\n")
     shutil.copy2(repo / f"src/offline/color-schemes/MacTahoeLiquidKde{mode}.colors",
                  tmp_path / "config/kdeglobals")
@@ -273,7 +275,7 @@ def test_native_launcher_popup_presets(repo, tmp_path, monkeypatch, launcher_pop
         ("AllAppsList.qml", "ColumnLayout {", "ColumnLayout { property alias testCategories: categorySwitcher"),
         ("AppCategorySwitcher.qml", "Item {", "Item { property alias testView: categorySwitcher"),
         ("AppGridViewDelegate.qml", "Item {", "Item { property alias testActionMenu: actionMenu"),
-        ("MenuButton.qml", "Item {", "Item { readonly property var testMenu: activeMenu; property alias testButton: button"),
+        ("MenuButton.qml", "Item {", "Item { readonly property var testMenu: activeMenu; property alias testButton: button; property alias testClear: clearButton"),
         ("SearchBar.qml", "RowLayout {", "RowLayout { property alias testMenuButton: menuButton"),
         ("CategoryPill.qml", "Controls.AbstractButton {", "Controls.AbstractButton { property alias testBackground: pillBg"),
     ):
@@ -376,6 +378,50 @@ def test_native_launcher_fractional_scale(repo, tmp_path, monkeypatch, launcher_
     monkeypatch.setenv("MTTKDE_TEST_LAUNCHER_SCALE", "1.5")
     test_native_launcher_popup_presets(repo, tmp_path, monkeypatch, launcher_popup_module,
                                       preset, mode, edition)
+
+
+def test_downloads_only_lists_while_open_or_dragging(repo, tmp_path, launcher_popup_module):
+    ui = repo / 'src/offline/plasmoids/org.kde.mac-tahoe-liquid-kde.downloads/contents/ui'
+    shutil.copy(ui / 'RecentFiles.qml', tmp_path)
+    folder = tmp_path / 'Downloads'
+    folder.mkdir()
+    (tmp_path / 'user-dirs.dirs').write_text('XDG_DOWNLOAD_DIR="$HOME/Downloads"\n')
+    for n in range(10):
+        (folder / str(n)).touch()
+    (folder / 'partial.part').touch()
+    probe = tmp_path / 'Probe.qml'
+    probe.write_text("""import QtQuick
+Item {
+    RecentFiles { id: recent }
+    property int stage: 0
+    Timer {
+        interval: 20; running: true; repeat: true
+        onTriggered: {
+            if (stage === 0) {
+                if (recent.item || recent.entries.length || !recent.folder.toString().endsWith("/Downloads"))
+                    return Qt.exit(1);
+                recent.opened = true;
+                stage++;
+            } else if (recent.entries.length === 7) {
+                if (recent.entries.some(file => file.name.endsWith(".part"))) return Qt.exit(2);
+                recent.frozen = true;
+                recent.opened = false;
+                if (!recent.item || recent.entries.length !== 7) return Qt.exit(3);
+                recent.frozen = false;
+                if (recent.item || recent.entries.length) return Qt.exit(4);
+                if (stage === 2) return Qt.exit(0);
+                recent.opened = true;
+                stage++;
+            }
+        }
+    }
+}
+""")
+    env = dict(os.environ, HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path),
+               QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+    result = subprocess.run([str(launcher_popup_module.parent / 'dockgeometryprobe'), str(probe)],
+                            env=env, capture_output=True, text=True, timeout=40)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_dock_applets_follow_panel_thickness(repo, tmp_path, launcher_popup_module):
@@ -494,12 +540,17 @@ def test_custom_dock_icons_share_task_frame_geometry(repo, tmp_path, launcher_po
     # Execute the production delegate's complete icon box, including its
     # standalone state, margins and icon. Only its task-model inputs are faked.
     reference = '''import QtQuick
+import org.kde.mac.tahoe.launcher as NativeLauncher
 import org.kde.kirigami as Kirigami
 import org.kde.ksvg as KSvg
 import org.kde.plasma.core as PlasmaCore
 Item {
     id: task
     property alias iconItem: icon
+    property alias artworkItem: artwork
+    readonly property bool dockWaveEligible: !vertical
+    readonly property real configuredDockScale: 1.5
+    readonly property string dockIconSource: "folder"
     property int location: PlasmaCore.Types.BottomEdge
     property bool inPopup: false
     property var smartLauncherItem: null
@@ -835,6 +886,9 @@ def test_dock_spacing_is_not_configurable(repo):
 def test_dock_hover_zoom_is_reduced_and_centered(repo, tmp_path, launcher_popup_module):
     """Execute production task transforms and shared end-icon rendering together."""
     task = (plasmoids.TASKMANAGER_SRC / 'contents/ui/Task.qml').read_text()
+    main = (plasmoids.TASKMANAGER_SRC / 'contents/ui/main.qml').read_text()
+    wave = main[main.index('    readonly property bool parabolicMagnificationEnabled:'):
+                main.index('    Connections {', main.index('    function resetDockHover'))]
     transforms = task[task.index('    readonly property bool dockMagnified:'):task.index('    active: !inPopup')]
     qml = r'''import QtQuick
 import org.kde.plasma.core as PlasmaCore
@@ -847,12 +901,23 @@ Item {
     property bool panel: true
     property bool popup: false
     property real amount: 110
-    QtObject { id: tasksRoot; property bool vertical: root.vertical }
+    readonly property Item tasksRoot: root
+    property bool iconsOnly: false
+    property bool dragSource: false
+    QtObject { id: taskList; property int rows: 1 }
+    QtObject {
+        id: taskRepeater
+        property int count: 7
+        property bool mirrored: false
+        function itemAt(i) { return {x: (mirrored ? 6 - i : i) * 56, width: 52}; }
+    }
+    WAVE
     QtObject { id: plasmoid; property QtObject configuration: QtObject { property real dockMagnification: root.amount } }
     Item {
         id: task; x: 130; y: 10; width: 52; height: 68
         property bool inPopup: root.popup
         property bool containsMouse: root.hovering
+        property int index: 2
         TRANSFORMS
     }
     NativeLauncher.DockIcon {
@@ -886,6 +951,26 @@ Item {
             let taskScale = root.hovering && !root.vertical && !root.popup
                 ? 1 + (Math.max(100, Math.min(150, root.amount)) / 100 - 1) * 0.9 : 1;
             let endScale = root.hovering && root.panel && !root.vertical ? 1.09 : 1;
+            if (tasksRoot.iconsOnly) {
+                const factor = i => tasksRoot.magnificationFactorForIndex(i);
+                if (root.phase === 8) {
+                    if (Math.abs(task.scale - 1.45) > 0.001 || task.dockHoverLift <= 0
+                        || task.dockHoverLift > 4 || !(factor(2) > factor(1) && factor(1) > factor(0))
+                        || factor(1) !== factor(3) || factor(5) !== 0) Qt.exit(1);
+                    taskRepeater.mirrored = true;
+                    tasksRoot.updateDockHover(26 + 3.5 * 56);
+                } else if (root.phase === 9) {
+                    if (Math.abs(factor(2) - factor(3)) > 0.001 || factor(2) <= 0) Qt.exit(1);
+                    tasksRoot.resetDockHover();
+                    tasksRoot.dragSource = true;
+                    tasksRoot.updateDockHover(26);
+                } else {
+                    if (task.scale !== 1 || tasksRoot.continuousHoverPosition !== -1) Qt.exit(1);
+                    else { console.info("DOCK_ZOOM_OK"); Qt.exit(0); }
+                }
+                ++root.phase;
+                return;
+            }
             if (!root.check(task, taskScale) || !root.check(launcher, endScale) || !root.check(trash, endScale)) return;
             switch (++root.phase) {
             case 1: root.hovering = true; break;
@@ -895,12 +980,15 @@ Item {
             case 5: root.panel = true; root.popup = false; root.amount = 150; break;
             case 6: root.amount = 80; break;
             case 7: root.amount = 180; break;
-            default: console.info("DOCK_ZOOM_OK"); Qt.exit(0);
+            case 8:
+                tasksRoot.iconsOnly = true;
+                tasksRoot.updateDockHover(26 + 2 * 56);
+                break;
             }
         }
     }
 }
-'''.replace('TRANSFORMS', transforms.replace('Plasmoid.configuration', 'plasmoid.configuration'))
+'''.replace('WAVE', wave).replace('TRANSFORMS', transforms.replace('Plasmoid.configuration', 'plasmoid.configuration'))
     path = tmp_path / 'DockZoom.qml'
     path.write_text(qml)
     result = subprocess.run([str(launcher_popup_module.parent / 'dockgeometryprobe'), str(path)],
@@ -943,6 +1031,7 @@ Item {
     id: root
     width: 100; height: 100
     property int iconSize: 32
+    property int gridIconTop: 4
     property bool compact: false
     QtObject { id: model; property string decoration: "launcher-test" }
     QtObject {

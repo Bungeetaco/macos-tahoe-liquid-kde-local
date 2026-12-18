@@ -24,8 +24,8 @@ function QTimer() { this.interval = 0; this.singleShot = false; this.active = fa
     timers.push(this); }
 function Signal() { const s = []; return { connect: f => s.push(f), emit: () => s.forEach(f => f()) }; }
 const screens = [
-    { name: "A", geometry: { x: 0, y: 0, width: 1920, height: 1080 } },
-    { name: "B", geometry: { x: 1920, y: 0, width: 1920, height: 1080 } },
+    { name: "A", geometryChanged: Signal(), scaleChanged: Signal(), geometry: { x: 0, y: 0, width: 1920, height: 1080 } },
+    { name: "B", geometryChanged: Signal(), scaleChanged: Signal(), geometry: { x: 1920, y: 0, width: 1920, height: 1080 } },
 ];
 const moves = [];
 const config = typeof CONFIG === "undefined" ? {} : CONFIG;
@@ -51,10 +51,26 @@ def run(steps, prelude=""):
                                      text=True, check=True).stdout)
 
 
-def test_waits_two_seconds_on_the_bottom_edge_before_moving():
+def test_moves_after_edge_dwell_and_departure_animation():
     out = run('point(2500, 1079); const before = moves.length; timers[0].fire(); moves.unshift(before);')
-    assert out["interval"] >= 2000
+    assert out["interval"] == 1000
     assert out["moves"] == [0, "B"]
+
+
+@pytest.mark.parametrize("task_type", ["org.kde.mac.tahoe.liquid.icontasks", "org.kde.mac.tahoe.liquid.taskmanager"])
+def test_move_updates_the_existing_panel(task_type):
+    steps = """
+    const dock = {location: "bottom", screen: 0, widgets: () => [{type: taskType}]};
+    callDBus = (_service, _path, _iface, _method, script) => {
+        const panels = () => [dock];
+        const screenForConnector = name => screens.findIndex(screen => screen.name === name);
+        eval(script);
+    };
+    point(2500, 1079);
+    timers[0].fire();
+    moves.push(dock.screen);
+    """
+    assert run(steps, prelude="const taskType = " + json.dumps(task_type) + ";")["moves"] == [1]
 
 
 def test_leaving_the_edge_before_the_delay_keeps_the_dock_in_place():
@@ -74,10 +90,10 @@ def test_returning_to_departure_screen_cancels_pending_move():
 
 
 MAXIMIZE = r'''
-const SCREEN_A = { name: "A", geometry: { x: 0, y: 0, width: 1920, height: 1080 } };
+const SCREEN_A = { name: "A", geometryChanged: Signal(), scaleChanged: Signal(), geometry: { x: 0, y: 0, width: 1920, height: 1080 } };
 function makeWindow(dock) {
     const slots = [];
-    return { normalWindow: !dock, dock: dock, hidden: false, fullScreen: false, output: SCREEN_A,
+    return { normalWindow: !dock, dock: dock, outputChanged: Signal(), hidden: false, fullScreen: false, output: SCREEN_A,
              maximizeMode: 0, maximizedChanged: { connect: f => slots.push(f) },
              frameGeometry: dock ? { x: 600, y: 1001, width: 700, height: 79 } : { x: 0, y: 30, width: 1920, height: 1050 },
              maximize() { this.maximizeMode = 3; slots.forEach(f => f()); } };

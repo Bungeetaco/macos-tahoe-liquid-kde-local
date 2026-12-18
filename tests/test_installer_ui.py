@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import stat
 
 import pytest
@@ -26,6 +27,21 @@ def stable_installer_language(monkeypatch):
     """A user's persisted GUI choice must not change test expectations."""
     import installer_ui
     monkeypatch.setattr(installer_ui, "get_language", lambda: "en")
+
+
+@pytest.mark.parametrize("flag,enabled", [("--firefox-swipe", True), ("--no-firefox-swipe", False)])
+def test_firefox_flags_only_preselect_the_graphical_wizard(installer_ui_module, monkeypatch, flag, enabled):
+    import cli
+    ui = installer_ui_module
+    updates = []
+    monkeypatch.setattr(ui, "drop_root_to_invoking_user", lambda: 0)
+    monkeypatch.setattr(ui, "_plasma_scope_command", lambda program, args: (program, args))
+    monkeypatch.setattr(cli, "auto_update_and_reexec", lambda argv, prog: updates.append(argv))
+    monkeypatch.setattr(ui, "_launch_preview_pyqt", lambda *, firefox_swipe: int(firefox_swipe != enabled))
+    assert ui.main([flag]) == 0
+    assert updates == [[flag]]
+    with pytest.raises(SystemExit):
+        ui.main(["--uninstall", flag])
 
 
 @pytest.mark.parametrize("section", ["weather_panel", "desktop_widget"])
@@ -109,6 +125,19 @@ def test_settings_direct_launch(installer_ui_module, monkeypatch, in_panel, has_
     assert ui._plasma_scope_command("/usr/bin/python3", args) == ("/usr/bin/python3", args)
 
 
+def test_disabled_settings_recovery_route_opens_kde(installer_ui_module, monkeypatch):
+    import installer_choices
+    ui = installer_ui_module
+    commands = []
+    monkeypatch.setattr(ui, "drop_root_to_invoking_user", lambda: 0)
+    monkeypatch.setattr(ui, "_plasma_scope_command", lambda program, args: (program, args))
+    monkeypatch.setattr(installer_choices, "installed_choices", lambda: {"install_settings": False})
+    monkeypatch.setattr(ui.subprocess, "call", lambda args: commands.append(args) or 0)
+    monkeypatch.setattr(ui, "launch_preview", lambda **kw: pytest.fail("Themed settings opened"))
+    assert ui.main(["--mode=settings", "--section=dock_bar"]) == 0
+    assert commands == [["systemsettings"]]
+
+
 @pytest.mark.parametrize("action", ["install", "uninstall", "preflight"])
 def test_headless_command_skips_confirm_and_pins_progress_file(
         installer_ui_module, action):
@@ -124,6 +153,28 @@ def test_headless_command_skips_confirm_and_pins_progress_file(
     assert "MTTKDE_NO_CONFIRM=1" in cmd
     assert f"MTTKDE_PROGRESS_FILE={progress_file}" in cmd
     assert f"MTTKDE_CANCEL_FILE={cancel_file}" in cmd
+
+
+@pytest.mark.parametrize("pkexec", (True, False))
+def test_escalated_command_carries_proxy_settings(
+        installer_ui_module, monkeypatch, pkexec):
+    """pkexec clears the environment and sudo resets it, so a proxy the user
+    exported for the launch must be passed explicitly or downloads time out."""
+    ui = installer_ui_module
+    for name in ui._PROXY_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("https_proxy", "http://127.0.0.1:7890")
+    monkeypatch.setenv("NO_PROXY", "localhost,127.0.0.1")
+    monkeypatch.setattr(ui.shutil, "which",
+                        lambda name: "/usr/bin/pkexec" if pkexec else None)
+    words = shlex.split(ui.escalated_command_for_action(
+        "install", headless=True, progress_file="/tmp/progress",
+        cancel_file="/tmp/cancel"))
+    assert "https_proxy=http://127.0.0.1:7890" in words
+    assert "NO_PROXY=localhost,127.0.0.1" in words
+    assert not any(word.startswith(("http_proxy=", "HTTPS_PROXY=")) for word in words)
+    assert words.index("https_proxy=http://127.0.0.1:7890") < next(
+        i for i, word in enumerate(words) if word.endswith("installer_backend.py"))
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -301,6 +352,21 @@ def test_drop_root_to_invoking_user_is_noop_for_regular_user(
         installer_ui_module, monkeypatch):
     monkeypatch.setattr(installer_ui_module.os, "geteuid", lambda: 1000)
     assert installer_ui_module.drop_root_to_invoking_user() == 0
+
+
+def test_ukrainian_help_preserves_option_names(installer_ui_module, monkeypatch, capsys):
+    monkeypatch.setenv("MTTKDE_LANGUAGE", "uk")
+    monkeypatch.setenv("COLUMNS", "100")
+    with pytest.raises(SystemExit) as result:
+        installer_ui_module.main(["--help"])
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "Графічний майстер" in help_text
+    assert "--firefox-swipe" in help_text and "--no-firefox-swipe" in help_text
+    with pytest.raises(SystemExit) as result:
+        installer_ui_module.main(["--mode=settings", "--firefox-swipe"])
+    assert result.value.code == 2
+    assert "Параметри жестів Firefox" in capsys.readouterr().err
 
 
 def test_help_does_not_require_a_desktop_user(installer_ui_module, monkeypatch, capsys):
@@ -853,3 +919,21 @@ def test_confirm_auto_accepts_in_no_confirm_mode(monkeypatch, capsys):
     import cli
     assert cli.confirm("Install at your own risk.") is True
     assert "auto-accepting" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("flag,enabled", [("--terminal", True), ("--no-terminal", False)])
+def test_terminal_choice_survives_wizard_restart(installer_ui_module, monkeypatch, flag, enabled):
+    import cli
+    ui = installer_ui_module
+    updates, launches = [], []
+    monkeypatch.setattr(ui, "drop_root_to_invoking_user", lambda: 0)
+    monkeypatch.setattr(ui, "_plasma_scope_command", lambda program, args: (program, args))
+    monkeypatch.setattr(cli, "auto_update_and_reexec", lambda argv, prog: updates.append(argv))
+    monkeypatch.setattr(ui, "_launch_preview_pyqt", lambda **options: launches.append(options) or 0)
+    argv = [flag, "--firefox-swipe"]
+    assert ui.main(argv) == 0
+    assert updates == [argv]
+    assert launches == [dict(terminal=enabled, firefox_swipe=True)]
+    for mode in ("--mode=settings", "--uninstall", "--check-update"):
+        with pytest.raises(SystemExit):
+            ui.main([mode, flag])

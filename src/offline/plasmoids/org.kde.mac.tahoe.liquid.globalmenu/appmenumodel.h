@@ -22,6 +22,7 @@
 #include <QKeySequence>
 #include <QRect>
 #include <QStringList>
+#include <QTimer>
 #include <qqmlregistration.h>
 #include <tasksmodel.h>
 
@@ -56,6 +57,7 @@ class AppMenuModel : public QAbstractListModel
     /// Human-readable name of the focused application — what the menu
     /// shows when the user clicks the app-name button.
     Q_PROPERTY(QString activeAppName READ activeAppName NOTIFY activeAppNameChanged)
+    Q_PROPERTY(QAction *textColorAction READ textColorAction CONSTANT)
 
     /// True iff the active window publishes an AppMenu we can render.
     Q_PROPERTY(bool enableGenericMenu READ enableGenericMenu WRITE setEnableGenericMenu NOTIFY enableGenericMenuChanged)
@@ -82,6 +84,7 @@ class AppMenuModel : public QAbstractListModel
 
 public:
     void refreshWindowActions(QMenu *menu);
+    QAction *textColorAction() const { return m_textColorAction; }
 
     // Construction
 
@@ -106,7 +109,7 @@ public:
 
     /// Swap the watched dbus service / object — called when the active
     /// window changes. Hooks the new importer up and tears down the old.
-    void updateApplicationMenu(const QString& serviceName, const QString& menuObjectPath);
+    void updateApplicationMenu(const QString& serviceName, const QString& menuObjectPath, bool localFallback = false);
 
     QString activeAppName() const;
     KService::Ptr windowClassOverride() const;
@@ -178,6 +181,7 @@ private:
     // Task tracking + menu source
 
     TaskManager::TasksModel* m_tasksModel;
+    QTimer m_windowUpdate;
     std::unique_ptr<QMenu> m_genericMenu;
     QPersistentModelIndex m_genericTarget;
     // Shown while no window is active, like the Finder menu on macOS (#159).
@@ -191,6 +195,7 @@ private:
     void updateGenericMenu();
     void sendGenericShortcut(const QKeySequence &sequence, const QPersistentModelIndex &target);
     std::unique_ptr<QMenu> m_viewMenu;
+    QAction *m_textColorAction = nullptr;
     void createViewMenu();
     QAction *applicationView() const;
     std::unique_ptr<QMenu> m_helpMenu;

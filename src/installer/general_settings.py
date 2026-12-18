@@ -11,9 +11,9 @@ from pathlib import Path
 import sys
 
 from PyQt6 import sip
-from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QSize, Qt, QUrl
-from PyQt6.QtGui import QDesktopServices, QFont, QIcon
-from PyQt6.QtWidgets import QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QStyle, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QSize, Qt
+from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtWidgets import QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QPushButton, QStyle, QVBoxLayout, QWidget
 
 SOURCE = Path(__file__).resolve().parents[1]
 COMPUTER_ART = SOURCE / "offline/plasmoids/org.kde.mac.tahoe.liquid.globalmenu/qml/about-computer.svg"
@@ -97,6 +97,8 @@ def settings_link(window, title, name, action, *, external=False):
 def refresh_update_badge(window):
     button = window.content.findChild(QPushButton, "general-updates")
     badge = button.findChild(QLabel, "general-update-count")
+    badge.setText(window.locale().toString(window.update_count))
+    badge.setFixedWidth(max(badge.height(), badge.fontMetrics().horizontalAdvance(badge.text()) + 8))
     badge.setVisible(bool(window.update_available))
     button.setAccessibleDescription(
         f"{window.t('Update available:')} {window.update_available}" if window.update_available else ""
@@ -181,15 +183,16 @@ def general_page(window, applications_title):
     group(language_row, settings_link(window, applications_title, "general-applications",
                                       lambda: window.navigate_settings("applications")))
 
+    menu_row = QWidget()
+    menu_layout = QHBoxLayout(menu_row)
+    menu_layout.setContentsMargins(SETTINGS_ROW_INSET, 4, SETTINGS_ROW_INSET, 4)
+    menu_layout.addWidget(window.apple_menu_settings())
+    group(menu_row, settings_link(window, "Open KDE System Settings", "general-kde-settings",
+                                  window.open_system_settings, external=True))
+
     report_title = "Report a bug"
-    issue = QUrl(f"https://github.com/lestercorderomurillo/macos-{window.asset_edition}-liquid-kde/issues/new")
-
-    def open_issue():
-        if not QDesktopServices.openUrl(issue):
-            QMessageBox.warning(window, window.t(report_title), issue.toString())
-
     updates = settings_link(window, "Software Update", "general-updates", lambda: window.navigate_settings("updates"))
-    badge = QLabel(window.locale().toString(1))
+    badge = QLabel()
     badge.setObjectName("general-update-count")
     badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
     badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -197,7 +200,7 @@ def general_page(window, applications_title):
     badge.setFixedSize(diameter, diameter)
     badge.setStyleSheet(f"background: #66666b; color: white; border-radius: {diameter // 2}px;")
     updates.layout().insertWidget(1, badge)
-    group(updates, settings_link(window, report_title, "general-report", open_issue, external=True))
+    group(updates, settings_link(window, report_title, "general-report", window.report_bug))
     refresh_update_badge(window)
     if window.general_device_information is not None:
         show_device_information(window, window.general_device_information)

@@ -20,6 +20,8 @@
 
 #include <Plasma/Containment>
 #include <Plasma/Corona>
+#include <KConfig>
+#include <KIO/CommandLauncherJob>
 #include <KLocalizedString>
 #include <KWindowSystem>
 #include <KUser>
@@ -81,7 +83,7 @@ QString viewService()
     return QStringLiteral("org.kde.kappmenuview");
 }
 
-bool hasSettingsUpdate()
+int settingsUpdateCount()
 {
     const auto read = [](const QString &path) -> QByteArray {
         QFile file(path);
@@ -95,11 +97,18 @@ bool hasSettingsUpdate()
     const QByteArray source = read(folder + QStringLiteral("settings-source"));
     const QByteArray version = read(folder + QStringLiteral("installed-version"));
     if (source.isEmpty() || version.isEmpty()) {
-        return false;
+        return 0;
     }
     const QByteArray installed = source + '\n' + version;
-    return read(folder + QStringLiteral("menu-update-recommended")) == installed
-        || (includeExperimental && read(folder + QStringLiteral("menu-update-experimental")) == installed);
+    const QByteArray prefix = installed + '\n';
+    const auto count = [&](const QString &name) {
+        const QByteArray data = read(folder + name);
+        if (data == installed) return 1; // Legacy availability-only record.
+        if (!data.startsWith(prefix)) return 0;
+        return qMax(0, data.mid(prefix.size()).toInt());
+    };
+    const int recommended = count(QStringLiteral("menu-update-recommended"));
+    return includeExperimental ? qMax(recommended, count(QStringLiteral("menu-update-experimental"))) : recommended;
 }
 
 } // namespace
@@ -756,13 +765,23 @@ void AppMenuApplet::triggerSystemMenu(QQuickItem* ctx)
 
     menu->addSeparator();
 
-    const bool update = hasSettingsUpdate();
-    const QString badge = update ? i18n("1 update") : QString();
+    const KConfig preferences(QStringLiteral("mactahoewidgetsrc"), KConfig::NoGlobals);
+    const bool liquidSettings = preferences.group(QStringLiteral("SystemMenu")).readEntry("UseLiquidSettings", true);
+    const int update = liquidSettings ? settingsUpdateCount() : 0;
+    const QString badge = update ? i18np("%1 update", "%1 updates", update) : QString();
     static_cast<SystemMenuStyle*>(menu->style())->setUpdateBadge(badge);
     QString settingsLabel = i18n("System Settings…");
     if (update) settingsLabel += QLatin1Char('\t') + badge;
     menu->addAction(icon("iconSystemSettings", QStringLiteral("preferences-system")), settingsLabel,
-        this, [this, update]() { Q_EMIT systemSettingsRequested(update); });
+        this, [this, liquidSettings, update]() {
+            if (liquidSettings) {
+                Q_EMIT systemSettingsRequested(update);
+            } else {
+                auto *job = new KIO::CommandLauncherJob(QStringLiteral("systemsettings"), QStringList{});
+                job->setDesktopName(QStringLiteral("systemsettings"));
+                job->start();
+            }
+        });
     const QString storeCommand = readSetting("cmdAppStore", QString()).trimmed();
     QStringList storeArgs = QProcess::splitCommand(storeCommand.isEmpty() ? QStringLiteral("plasma-discover") : storeCommand);
     if (!storeArgs.isEmpty()) {

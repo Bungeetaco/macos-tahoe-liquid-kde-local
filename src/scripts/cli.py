@@ -6,6 +6,9 @@
 
 from localization import feature_label, tr
 import functools
+import gzip
+from http.client import IncompleteRead
+import urllib.request
 import json
 import os
 import re
@@ -105,7 +108,7 @@ FEATURE_DESC = {
     "terminal": "Tahoe Terminal for Kitty",
     "firefox": "Browser theme",
     "sddm": "Login screen",
-    "plymouth": "Boot animation",
+    "plymouth": "Boot icon",
     "apps": "Application settings",
     "nautilus": "File manager",
     "nautilus_bookmarks": "Sidebar shortcuts",
@@ -148,6 +151,8 @@ Options:
     --terminal         Tahoe Terminal profile and application entry for Kitty
     --firefox          Matching Firefox browser CSS (native, Flatpak,
                        and Snap; backs up every profile before changing it)
+    --firefox-swipe    Animate history swipes in native Firefox using system AutoConfig
+    --no-firefox-swipe Remove our AutoConfig and keep the Firefox CSS
     --sddm             Login screen theme
     --plymouth         Boot splash screen (Plymouth)
     --apps             App configuration tweaks
@@ -171,7 +176,7 @@ Options:
                        and apply the bundled wallpaper once
   Persistence:
     --save             Save current flags to features.json
-    --reset            Reset features.json to all-true defaults
+    --reset            Reset features.json to installation defaults
     --check-update     Check GitHub for a newer release and exit
     --preflight        Run preflight checks (sudo, paths, Qt6, IDs) and exit
     --restart          Restart Plasma shell. Standalone (no other flags)
@@ -226,6 +231,7 @@ Examples:
 
 
 DEFAULT_FEATURES: dict[str, object] = {f: True for f in ALL_FEATURES}
+DEFAULT_FEATURES["terminal"] = False
 # Opt-in: shifts panel geometry on a timer — only wanted on OLED monitors.
 DEFAULT_FEATURES["oled_care"] = False
 DEFAULT_FEATURES["oled_interval"] = 5   # minutes between shifts (1-59)
@@ -252,7 +258,7 @@ def load_features() -> dict[str, object]:
     try:
         data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or any(
-            not isinstance(value, bool) for name, value in data.items() if name in ALL_FEATURES
+            not isinstance(value, bool) for name, value in data.items() if name in ALL_FEATURES or name == "firefox_swipe"
         ):
             raise ValueError("invalid feature selection")
     except FileNotFoundError:
@@ -261,7 +267,7 @@ def load_features() -> dict[str, object]:
         raise ValueError(tr('Cannot read the saved options in {path}. Correct the file or reset the options with --reset.', path=CONFIG_FILE)) from exc
     out = dict(DEFAULT_FEATURES)
     for k, v in data.items():
-        if k in DEFAULT_FEATURES:
+        if k in DEFAULT_FEATURES or k == "firefox_swipe":
             out[k] = v
     return out
 
@@ -273,6 +279,8 @@ def save_features(feat: dict[str, object]) -> None:
             continue
         v = feat.get(k, True)
         lines.append(f'  "{k}":'.ljust(24) + f"{'true' if v else 'false'},")
+    if "firefox_swipe" in feat:
+        lines.append('  "firefox_swipe":'.ljust(24) + json.dumps(feat["firefox_swipe"]) + ",")
     lines.append('  "oled_interval":'.ljust(24) +
                  f"{_coerce_int(feat.get('oled_interval'), 5, 1, 59)},")
     lines.append('  "oled_max_shift":'.ljust(24) +
@@ -302,6 +310,7 @@ def save_features(feat: dict[str, object]) -> None:
 class ParsedArgs:
     def __init__(self):
         self.wizard_options: dict | None = None
+        self.firefox_swipe: bool | None = None
         self.theme_mode: str | None = None
         self.do_save = False
         self.do_reset = False
@@ -378,6 +387,9 @@ def parse_args(argv: list[str]) -> ParsedArgs:
             p.restart_only = True
         elif arg == "--reset-wallpapers":
             p.reset_wallpapers = True
+        elif arg in ("--firefox-swipe", "--no-firefox-swipe"):
+            p.firefox_swipe = arg == "--firefox-swipe"
+            p.cli_overrides.setdefault("firefox", True)
         elif arg == "--no-grub-modify":
             # Read by the plymouth step: print manual instructions
             # instead of editing /etc/default/grub.
@@ -413,9 +425,33 @@ def fetch_latest_release(timeout: float = 2.5, *, details: dict | None = None) -
     """Highest eligible published version, empty if none, or None on lookup failure."""
     if (os.environ.get("MAC_TAHOE_NO_UPDATE_CHECK", "").lower() == "true"
             or os.environ.get("GOLDEN_GATE_TAHOE_SOURCE")):
+        if details is not None:
+            details["error"] = "Update checks disabled by local configuration."
         return None
     from release_updates import channel
     return published_version(GITHUB_RELEASES_URL, channel() == "experimental", timeout, details)
+
+
+def _github_read(request, timeout):
+    """Retry interrupted public requests and report GitHub rate limits."""
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    return gzip.decompress(data)
+                return data
+        except urllib.error.HTTPError as exc:
+            limited = exc.code == 429 or (exc.code == 403 and (
+                exc.headers.get("X-RateLimit-Remaining") == "0" or exc.headers.get("Retry-After")))
+            if not limited:
+                raise
+            reset = exc.headers.get("X-RateLimit-Reset", "")
+            when = time.strftime("%H:%M %Z", time.localtime(int(reset))) if reset.isdigit() and len(reset) <= 10 else ""
+            raise OSError("GitHub API rate limit reached." + (f" Retry at {when}." if when else "")) from exc
+        except (IncompleteRead, EOFError, TimeoutError, ConnectionResetError) as exc:
+            if attempt:
+                raise OSError(f"GitHub connection interrupted ({type(exc).__name__}).") from exc
 
 
 def published_version(url, experimental=False, timeout=10, details=None):
@@ -425,13 +461,14 @@ def published_version(url, experimental=False, timeout=10, details=None):
     while True:
         req = urllib.request.Request(
             f"{url}?per_page=100&page={page}",
-            headers={"Accept": "application/vnd.github+json",
+            headers={"Accept": "application/vnd.github+json", "Accept-Encoding": "gzip",
                      "User-Agent": "mac-tahoe-liquid-kde-installer"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as response:
-                releases = json.load(response)
-        except (OSError, ValueError):
+            releases = json.loads(_github_read(req, timeout))
+        except (OSError, ValueError) as exc:
+            if details is not None:
+                details["error"] = f"GitHub: {exc}"
             return None
         if not isinstance(releases, list):
             return None
@@ -442,14 +479,19 @@ def published_version(url, experimental=False, timeout=10, details=None):
             if (isinstance(tag, str) and re.fullmatch(r"v\d+\.\d+\.\d+", tag)
                     and release.get("draft") is False and isinstance(release.get("prerelease"), bool)
                     and (experimental or (release["prerelease"] is False
-                        and release.get("name") in {f"{tag} (Recommended)", f"{tag} (LTS)"}))
-                    and parse_semver(tag) > parse_semver(best)):
-                best = tag[1:]
+                        and release.get("name") in {f"{tag} (Recommended)", f"{tag} (LTS)"}))):
                 if details is not None:
+                    details.setdefault("versions", []).append(tag[1:])
                     body = release.get("body") or ""
                     first_line = body.splitlines()[0] if isinstance(body, str) and body else ""
-                    details["description"] = (first_line.removeprefix("Update summary: ").strip()[:320]
-                                              if first_line.startswith("Update summary: ") else "")
+                    summary = (first_line.removeprefix("Update summary: ").strip()[:320]
+                               if first_line.startswith("Update summary: ") else "")
+                    details.setdefault("summaries", {})[tag[1:]] = summary
+                if parse_semver(tag) <= parse_semver(best):
+                    continue
+                best = tag[1:]
+                if details is not None:
+                    details["description"] = summary
         if len(releases) < 100:
             return best
         page += 1
@@ -572,12 +614,13 @@ def _update_published_checkout(argv: list[str], prog: str, *, update_only: bool 
     current = read_version().strip()
     if not re.fullmatch(r"\d+\.\d+(?:\.\d+|rc[1-9]\d*)", current):
         return 1
-    latest = fetch_latest_release()
+    details = {}
+    latest = fetch_latest_release(details=details) if update_only else fetch_latest_release()
     from repository_cache import hint
     hint('lestercorderomurillo/macos-tahoe-liquid-kde', latest)
     if latest is None:
         if update_only:
-            print("Could not check for updates.", file=sys.stderr)
+            print(details.get("error") or "Invalid GitHub release response.", file=sys.stderr)
         return 1
     if not latest or parse_semver(latest) <= parse_semver(current):
         if update_only:
@@ -601,8 +644,12 @@ def _update_published_checkout(argv: list[str], prog: str, *, update_only: bool 
 
     partial = git_ok('config', '--get', 'remote.origin.partialclonefilter')
     filtering = ['--filter=blob:none'] if partial is not None and partial.stdout.strip() == 'blob:none' else []
-    fetched = git_ok("fetch", "--no-tags", *filtering, TAHOE_FETCH_URL, "refs/tags/v" + latest)
-    target = git_ok("rev-parse", "FETCH_HEAD^{commit}") if fetched is not None else None
+    fetched = _git("fetch", "--no-tags", *filtering, TAHOE_FETCH_URL, "refs/tags/v" + latest, capture=True)
+    if fetched is None or fetched.returncode:
+        reason = fetched.stderr.strip() if fetched is not None else "Git unavailable or fetch timed out."
+        warn(f"Git fetch: {reason}")
+        return 1
+    target = git_ok("rev-parse", "FETCH_HEAD^{commit}")
     commit = target.stdout.strip() if target is not None else ""
     version = git_ok("show", commit + ":VERSION") if re.fullmatch(r"[0-9a-f]{40}", commit) else None
     if version is None or version.stdout.strip() != latest:
@@ -648,6 +695,8 @@ def apply_overrides(feat: dict[str, object], parsed: ParsedArgs) -> dict[str, ob
 
     for k, v in parsed.cli_overrides.items():
         feat[k] = v
+    if parsed.firefox_swipe is not None:
+        feat["firefox_swipe"] = parsed.firefox_swipe
 
     from installer_choices import use_user_launcher
     launcher_installed = bool(feat.get("plasmoids"))
@@ -692,6 +741,10 @@ def export_env(feat: dict[str, object]) -> None:
     os.environ["MTTKDE_RESET_WALLPAPERS"] = _b(
         feat.get("_reset_wallpapers", False))
     os.environ["MTTKDE_PRESERVE_LAYOUT"] = _b(feat.get("_preserve_layout", False))
+    if "firefox_swipe" in feat:
+        os.environ["FEAT_FIREFOX_SWIPE"] = _b(feat["firefox_swipe"] is True)
+    else:
+        os.environ.pop("FEAT_FIREFOX_SWIPE", None)
     for k in ALL_FEATURES:
         os.environ[f"FEAT_{k.upper()}"] = _b(feat.get(k, True))
 
@@ -801,7 +854,9 @@ def _theme_is_already_installed() -> bool:
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     # Uninstall retains wallpaper history so a future install can preserve
     # user choices. That history alone does not make this an active install.
-    if (state_dir() / "wallpapers.json").exists():
+    from desktop_backup import baseline
+    if ((state_dir() / "wallpapers.json").exists()
+            and (baseline().exists() or not baseline().with_name("last-restored.json").exists())):
         try:
             previous = json.loads((state_dir() / "last-run.json").read_text())
         except (OSError, UnicodeError, ValueError):
@@ -1126,7 +1181,7 @@ def _check_deps(feat: dict[str, object]) -> bool:
     # package against the rest is the classic partial-upgrade conflict trap.
     from distro import (
         PackageMappingError, UnsupportedDistroError, package_for,
-        package_installed, package_manager_install_cmd,
+        missing_packages, package_manager_install_cmd,
     )
 
     # Reject unsupported systems before resolving package names. In
@@ -1156,11 +1211,7 @@ def _check_deps(feat: dict[str, object]) -> bool:
         fail(str(exc))
         return False
 
-    missing: list[str] = []
-    for package in pkgs:
-        check_cancelled()
-        if not package_installed(package):
-            missing.append(package)
+    missing = missing_packages(pkgs)
     for p in pkgs:
         check_cancelled()
         if p not in missing:
@@ -1169,7 +1220,7 @@ def _check_deps(feat: dict[str, object]) -> bool:
         note(tr('Installing required packages: {value1}', value1=', '.join(missing)))
         transaction_ok = pkg_sync_install(*missing)
         check_cancelled()
-        remaining = [pkg for pkg in missing if not package_installed(pkg)] if transaction_ok else missing
+        remaining = missing_packages(missing) if transaction_ok else missing
         if remaining:
             note(", ".join(remaining))
             fail(tr('Installation stopped. The package manager could not install the required dependencies.'))
@@ -1234,6 +1285,13 @@ def _run_install_body(feat: dict[str, object]) -> int:
     from theme_switch import button_position, preserve_button_layout
 
     from steps._native_build import installation_build_cleanup
+
+    from desktop_backup import prepare_install
+    try:
+        prepare_install(bool(feat.get("_existing_install")))
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        fail(f"Could not secure the pre-install desktop backup: {exc}")
+        return 1
 
     with installation_build_cleanup() as cleanup, preserve_button_layout(button_position() == "keep"):
         result = _run_install_steps(feat)
@@ -1301,13 +1359,17 @@ def _run_install_steps(feat: dict[str, object]) -> int:
 
     progress_event('phase', id='build', state='done' if _build_features(feat) else 'skipped')
     progress_event('phase', id='install', state='running')
-    from installer_choices import keep_panel_layout, selected
+    from installer_choices import installed_choices, keep_panel_layout, selected
     keep_layout = keep_panel_layout()
+    # Capture the previous choice before replacing the installed switcher.
+    options = selected()
+    previous = installed_choices() if keep_layout and options else None
     if not keep_layout and selected().get("launcher") == "keep" and not run_phase("clipboard", "uninstall"):
         return 1
     if keep_layout and should_process("plasmoids", feat):
         if not run_phase("layout", "refresh_installed_packages"):
             return 1
+    from desktop_backup import record_component
     for feature in INSTALL_ORDER:
         check_cancelled()
         if feature == "layout":
@@ -1320,6 +1382,7 @@ def _run_install_steps(feat: dict[str, object]) -> int:
         step('Installing {label}', label=label)
         note(tr(FEATURE_DESC.get(feature, "")))
 
+        record_component(feature)
         installed = run_phase(feature, "install")
         if not installed and feature in CRITICAL_INSTALL_FEATURES:
             fail(tr('{label} install failed — aborting (critical compiled component)', label=label))
@@ -1334,10 +1397,20 @@ def _run_install_steps(feat: dict[str, object]) -> int:
         from steps.nautilus import _set_default, DOLPHIN_DESKTOP, MIME_FOLDER, MIME_SEARCH
         if not all(_set_default(DOLPHIN_DESKTOP, mime) for mime in (MIME_FOLDER, MIME_SEARCH)):
             fail("Could not select Dolphin as the default file manager")
-    run_phase("theme_switch", "install")
+    from steps.theme_switch import restore_watcher_after_install
+    record_component("theme_switch")
+    with restore_watcher_after_install(activate=bool(feat.get("apply_theme", True))):
+        run_phase("theme_switch", "install")
+        return _finish_install(feat, keep_layout, options, previous)
+
+
+def _finish_install(feat, keep_layout, options, previous) -> int:
+    from desktop_backup import record_component
+    from installer_choices import selected
 
     step('Installing OLED Care')
     note(tr('Opt-in pixel shift that guards OLED panels against burn-in'))
+    record_component("oled_care")
     run_phase("oled_care", "install")
 
     if errors:
@@ -1366,6 +1439,7 @@ def _run_install_steps(feat: dict[str, object]) -> int:
             return 1
 
         if feat.get("layout", True) and step_exists("layout"):
+            record_component("layout")
             step('Installing Layout')
             note(tr(FEATURE_DESC["layout"]))
             if not run_phase("layout", "install"):
@@ -1381,10 +1455,6 @@ def _run_install_steps(feat: dict[str, object]) -> int:
         if not keep_layout and step_exists("layout"):
             run_phase("layout", "migrate_status_controls")
 
-        if feat.get("layout", True) and step_exists("layout") and not _layout_is_installed():
-            step('Retrying Layout')
-            note(tr('Retries the panel layout after Plasma reloads new plasmoids'))
-            run_phase("layout", "install")
         if feat.get("layout", True) and step_exists("layout"):
             # Removing the stock notification applet leaves its popup singleton
             # listening until Plasma exits. Reload the saved replacement panel
@@ -1400,13 +1470,18 @@ def _run_install_steps(feat: dict[str, object]) -> int:
         if not keep_layout and not feat.get("layout", True) and step_exists("layout"):
             run_phase("layout", "migrate_dock_preset")
         if keep_layout and step_exists("layout"):
+            if options and options["panel"] != (previous or {}).get("panel", True):
+                if not run_phase("layout", "set_top_bar"):
+                    return 1
             if not run_phase("layout", "repair_kept_dock_motion"):
                 return 1
         elif step_exists("layout") and (feat.get("layout", True) or _layout_is_installed()):
             run_phase("layout", "configure_dock")
+        if selected() and step_exists("layout"):
+            run_phase("layout", "configure_component_scales")
         run_phase("theme_switch", "start_schedule")
         if not keep_layout and (feat.get("layout", True) or _layout_is_installed()):
-            run_phase("layout", "verify_dock_glass")
+            run_phase("layout", "verify_installed_dock" if feat.get("layout", True) else "verify_dock_glass")
         if feat.get("acrylic_glass", True):
             run_phase("acrylic_glass", "verify_active")
         progress_event("phase", id="verify", state="failed" if errors else "done")
@@ -1416,13 +1491,19 @@ def _run_install_steps(feat: dict[str, object]) -> int:
         step('Skipping Activation')
         note(tr('--no-apply-theme: files installed but Plasma left untouched. Re-run with --apply-theme to switch over.'))
 
-    if not errors and selected():
-        from installer_choices import save_dock_recents, save_spotlight, save_widget_dimming
-        if selected()["dock"] and not save_dock_recents(selected()["dock_show_recents"]):
+    if not errors and options:
+        from installer_choices import (save_dock_recents, save_liquid_menu_settings, save_spotlight,
+                                       save_top_bar, save_widget_dimming)
+        for key in ("panel_color", "panel_contrast"):
+            if not save_top_bar(key, options[key]):
+                fail(tr("Save failed"))
+        if not save_liquid_menu_settings(options["install_settings"] and options["liquid_menu_settings"]):
             fail(tr("Save failed"))
-        if not save_widget_dimming(selected()["widget_dimming"]):
+        if options["dock"] and not save_dock_recents(options["dock_show_recents"]):
             fail(tr("Save failed"))
-        if not save_spotlight(selected()["always_show_spotlight"]):
+        if not save_widget_dimming(options["widget_dimming"]):
+            fail(tr("Save failed"))
+        if not save_spotlight(options["always_show_spotlight"]):
             fail(tr("Could not save the Spotlight search preference."))
     return 1 if errors else 0
 
@@ -1431,10 +1512,21 @@ def _run_uninstall_body(feat: dict[str, object]) -> int:
     from theme_switch import preserve_button_layout
     from window_controls import buttons_kept, forget_button_position
 
-    with preserve_button_layout(buttons_kept()):
+    from desktop_backup import baseline, complete, prepare_uninstall
+    try:
+        backed_up = not feat.get("_partial_removal") and prepare_uninstall()
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        fail(f"Could not verify the desktop recovery point: {exc}")
+        return 1
+    if (not baseline().exists() and baseline().with_name("last-restored.json").exists()
+            and not _theme_is_already_installed()):
+        return 0
+    with preserve_button_layout(not backed_up and not feat.get("_partial_removal") and buttons_kept()):
         result = _run_uninstall_steps(feat)
-    if result == 0:
+    if result == 0 and not feat.get("_partial_removal"):
         forget_button_position()
+        if backed_up:
+            complete()
     return result
 
 
@@ -1455,33 +1547,47 @@ def _run_uninstall_steps(feat: dict[str, object]) -> int:
     if not plasma_ok:
         return 1
 
-    # Two-stage: restore a working Breeze state while our assets still
-    # exist on disk, then remove the payload.
+    from desktop_backup import baseline, forget_component, recorded_components, restore_component
+    owned = recorded_components() if baseline().exists() else None
+    if feat.get("_partial_removal"):
+        for feature in INSTALL_ORDER:
+            if (should_process(feature, feat) and step_exists(feature)
+                    and (owned is None or feature in owned)):
+                if run_phase(feature, "uninstall") and owned is not None:
+                    restore_component(feature)
+                    forget_component(feature)
+        return 1 if errors else 0
+
+    # Stop theme writers before touching their files or restoring the desktop.
     progress_event('phase', id='system', state='done')
     progress_event('phase', id='restore', state='running')
     step('Removing Theme Switcher')
     note(tr('Stops and removes the auto light/dark theme switcher'))
-    run_phase("theme_switch", "uninstall")
+    if owned is None or "theme_switch" in owned:
+        run_phase("theme_switch", "uninstall")
 
     step('Removing OLED Care')
     note(tr('Stops the pixel shift and restores panel geometry'))
-    run_phase("oled_care", "uninstall")
+    if owned is None or "oled_care" in owned:
+        run_phase("oled_care", "uninstall")
 
     step('Removing Clipboard')
     note(tr('Stops the clipboard service, returns Meta+V to Plasma and deletes its history'))
-    run_phase("clipboard", "uninstall")
+    if owned is None or "clipboard" in owned:
+        run_phase("clipboard", "uninstall")
 
     # Always remove MacTahoe's top bar/Dock, even when the saved feature
     # selection has since disabled layout.
-    if step_exists("layout"):
+    if step_exists("layout") and (owned is None or "layout" in owned):
         step('Resetting Layout')
         note(tr('Removes the Mac top bar/Dock and preserves pinned applications'))
         run_phase("layout", "uninstall")
 
-    step('Applying Changes')
-    note(tr('Resets to Breeze defaults before removing theme assets'))
-    restored = run_phase("apply", "uninstall")
-    if not restored or errors:
+    if owned is None:
+        step('Applying Changes')
+        note(tr('Resets to Breeze defaults before removing theme assets'))
+        run_phase("apply", "uninstall")
+    if errors:
         progress_event("phase", id="restore", state="failed")
         return 1
 
@@ -1491,18 +1597,25 @@ def _run_uninstall_steps(feat: dict[str, object]) -> int:
         check_cancelled()
         if feature in ("layout", "clipboard"):   # both are removed explicitly above
             continue
-        if not should_process(feature, feat):
+        selected = feature in owned if owned is not None else should_process(feature, feat)
+        if not selected:
             continue
         if not step_exists(feature):
             continue
         label = feature_label(feature)
         step('Removing {label}', label=label)
         note(tr(FEATURE_DESC.get(feature, "")))
-        run_phase(feature, "uninstall")
+        if run_phase(feature, "uninstall") and owned is not None:
+            restore_component(feature)
+            forget_component(feature)
 
     step('Restarting Plasma')
     note(tr('Restarts Plasma shell to finalize changes'))
-    run_phase("apply", "restart_plasma")
+    if owned is not None:
+        if errors or not run_phase("apply", "restore_desktop"):
+            return 1
+    else:
+        run_phase("apply", "restart_plasma")
 
     progress_event("phase", id="remove", state="failed" if errors else "done")
     _print_done("uninstalled")
@@ -1518,9 +1631,7 @@ def _count_feature_steps(feat: dict[str, object]) -> int:
 
 def _estimate_install_steps(feat: dict[str, object]) -> int:
     """Best-effort count of the step() records _run_install_body will
-    emit, so the graphical progress bar shows a meaningful percentage. The
-    layout retry only runs on failure and is deliberately not counted —
-    the progress screen clamps the counter and bar at the total."""
+    emit, so the graphical progress bar shows a meaningful percentage."""
     total = 1  # run_preflight emits step("Preflight")
     total += 4  # Verification, Dependencies, Downloading, Building
     total += _count_feature_steps(feat)
@@ -1692,6 +1803,13 @@ def run_uninstall(argv: list[str],
 
     feat = (dict(DEFAULT_FEATURES) if parsed.wizard_options is not None
             else apply_overrides({} if parsed.do_reset else load_features(), parsed))
+    feat["_partial_removal"] = parsed.only_mode or bool(parsed.cli_overrides)
+    if not feat["_partial_removal"]:
+        # Full removal must also retire profiles from before Terminal was opt-in.
+        feat["terminal"] = True
+    if parsed.cli_overrides and all(parsed.cli_overrides.values()):
+        for feature in INSTALL_ORDER:
+            feat[feature] = feature in parsed.cli_overrides
     export_env(feat)
 
     tracker = RunTracker("uninstall", argv, str(feat.get("theme_mode", "auto")))
@@ -1706,7 +1824,9 @@ def run_uninstall(argv: list[str],
             return rc
 
         banner(read_version())
-        if not confirm(tr('This will reset your desktop to Breeze defaults.')):
+        prompt = (tr('Uninstall') if feat["_partial_removal"] else
+                  tr('Restore the saved desktop settings? Older installations without a backup use Breeze.'))
+        if not confirm(prompt):
             tracker.mark_aborted()
             rc = 130
             return rc

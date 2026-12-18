@@ -183,29 +183,36 @@ AppMenuModel::AppMenuModel(QObject* parent)
     , m_serviceWatcher(new QDBusServiceWatcher(this))
 {
     m_tasksModel->setFilterByScreen(!m_allScreens);
-    connect(m_tasksModel, &TaskManager::TasksModel::activeTaskChanged, this, &AppMenuModel::onActiveWindowChanged);
+    // Local: the Electron menu-by-pid cache goes stale when a bus name changes owner.
     connect(QDBusConnection::sessionBus().interface(), &QDBusConnectionInterface::serviceOwnerChanged, this, [this] {
         m_servicesByPidValid = false;
     });
-    connect(m_tasksModel, &TaskManager::TasksModel::dataChanged,
-        [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles = QList<int>()) {
-            Q_UNUSED(topLeft)
-            Q_UNUSED(bottomRight)
+    // One Wayland dispatch can clear focus, select another window and publish
+    // its menu address in separate signals. Read the final task after dispatch
+    // so constructing a QML delegate cannot re-enter the task notification.
+    m_windowUpdate.setSingleShot(true);
+    connect(&m_windowUpdate, &QTimer::timeout, this, &AppMenuModel::onActiveWindowChanged);
+    const auto schedule = [this] {
+        if (!m_windowUpdate.isActive()) m_windowUpdate.start();
+    };
+    connect(m_tasksModel, &TaskManager::TasksModel::activeTaskChanged, this, schedule);
+    connect(m_tasksModel, &TaskManager::TasksModel::dataChanged, this,
+        [schedule](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
             if (roles.contains(TaskManager::AbstractTasksModel::ApplicationMenuObjectPath)
                 || roles.contains(TaskManager::AbstractTasksModel::ApplicationMenuServiceName)
                 || roles.contains(TaskManager::AbstractTasksModel::AppId)
                 || roles.contains(TaskManager::AbstractTasksModel::LauncherUrlWithoutIcon)
                 || roles.contains(TaskManager::AbstractTasksModel::LauncherUrl) || roles.isEmpty()) {
-                onActiveWindowChanged();
+                schedule();
             }
         });
-    connect(m_tasksModel, &TaskManager::TasksModel::activityChanged, this, &AppMenuModel::onActiveWindowChanged);
-    connect(m_tasksModel, &TaskManager::TasksModel::virtualDesktopChanged, this, &AppMenuModel::onActiveWindowChanged);
-    connect(m_tasksModel, &TaskManager::TasksModel::countChanged, this, &AppMenuModel::onActiveWindowChanged);
+    connect(m_tasksModel, &TaskManager::TasksModel::activityChanged, this, schedule);
+    connect(m_tasksModel, &TaskManager::TasksModel::virtualDesktopChanged, this, schedule);
+    connect(m_tasksModel, &TaskManager::TasksModel::countChanged, this, schedule);
     connect(m_tasksModel, &TaskManager::TasksModel::screenGeometryChanged, this, &AppMenuModel::screenGeometryChanged);
     // A focus change can arrive while the panel still accepts input. Replay
     // it when the panel releases focus, even if activeTask does not change again.
-    connect(this, &AppMenuModel::containmentStatusChanged, this, &AppMenuModel::onActiveWindowChanged);
+    connect(this, &AppMenuModel::containmentStatusChanged, this, schedule);
 
     connect(this, &AppMenuModel::modelNeedsUpdate, this, [this] {
         if (!m_updatePending) {
@@ -473,7 +480,8 @@ QAction *AppMenuModel::applicationHelp() const
 QAction *AppMenuModel::applicationView() const
 {
     if (!m_menu) return nullptr;
-    const QStringList titles{m_viewMenu->title(), i18nd("kxmlgui6", "&View"), QStringLiteral("View")};
+    // The exporter still calls this menu View, even though our heading is Desktop.
+    const QStringList titles{i18n("&View"), i18nd("kxmlgui6", "&View"), QStringLiteral("View")};
     for (auto *action : m_menu->actions()) {
         if (!action->isVisible()) continue;
         const auto label = QuickBarMenu::visibleMenuText(action->text()).trimmed();
@@ -484,11 +492,55 @@ QAction *AppMenuModel::applicationView() const
     return nullptr;
 }
 
+static QAction *addTextColorMenu(QMenu *parent)
+{
+    auto *menu = addPopupMenu(parent, i18n("Text Color"));
+    auto *modes = new QActionGroup(menu);
+    const auto addMode = [menu, modes](const QString &label, const QString &mode) {
+        auto *action = menu->addAction(label);
+        action->setCheckable(true);
+        action->setData(mode);
+        modes->addAction(action);
+    };
+    addMode(i18n("Adapt to wallpaper"), QStringLiteral("dynamic"));
+    addMode(i18n("Follow theme"), QStringLiteral("theme"));
+    addMode(i18n("White"), QStringLiteral("#ffffff"));
+    addMode(i18n("Black"), QStringLiteral("#000000"));
+
+    // Both menus read the current choice even when Settings is disabled.
+    QObject::connect(menu, &QMenu::aboutToShow, menu, [modes] {
+        const KConfig preferences(QStringLiteral("mactahoewidgetsrc"), KConfig::NoGlobals);
+        const auto bar = preferences.group(QStringLiteral("TopBar"));
+        const auto mode = bar.readEntry("Contrast", QStringLiteral("dynamic"));
+        const bool fixed = mode == QStringLiteral("fixed");
+        const auto key = fixed ? bar.readEntry("Color", QStringLiteral("#ffffff")).toLower() : mode;
+        // A legacy custom color may match neither preset. Leave both unchecked.
+        QAction *selected = fixed ? nullptr : modes->actions().first();
+        for (auto *action : modes->actions())
+            if (action->data().toString() == key) selected = action;
+        for (auto *action : modes->actions()) action->setChecked(action == selected);
+    });
+    QObject::connect(modes, &QActionGroup::triggered, menu, [](QAction *action) {
+        KConfig preferences(QStringLiteral("mactahoewidgetsrc"), KConfig::NoGlobals);
+        auto bar = preferences.group(QStringLiteral("TopBar"));
+        const auto key = action->data().toString();
+        const bool fixed = key.startsWith(QLatin1Char('#'));
+        if (fixed) bar.writeEntry("Color", key, KConfig::Notify);
+        bar.writeEntry("Contrast", fixed ? QStringLiteral("fixed") : key, KConfig::Notify);
+        if (!preferences.sync()) qWarning() << "Could not save the top bar text color";
+    });
+
+    // Plasma's context menu uses icons. Desktop keeps its plain submenu rows.
+    auto *context = new QAction(QIcon::fromTheme(QStringLiteral("format-text-color")), menu->title(), menu);
+    context->setMenu(menu);
+    return context;
+}
+
 void AppMenuModel::createViewMenu()
 {
     m_viewMenu = std::make_unique<ShellMenu>();
     auto *view = m_viewMenu.get();
-    view->setTitle(i18n("&View"));
+    view->setTitle(i18n("&Desktop"));
     view->setObjectName(QStringLiteral("globalViewMenu"));
     auto *separator = view->addSeparator();
     const QString bin = QDir::homePath() + QStringLiteral("/.local/bin/");
@@ -519,6 +571,7 @@ void AppMenuModel::createViewMenu()
         {i18n("Frosted"), QStringLiteral("frosted")}});
     addChoices(i18n("Window Opacity"), QStringLiteral("opacity"), {
         {i18n("Enabled"), QStringLiteral("on")}, {i18n("Disabled"), QStringLiteral("off")}});
+    m_textColorAction = addTextColorMenu(view);
 
     const auto refresh = [this, separator] {
         // In full view the applet lends these actions to its persistent popup.
@@ -541,6 +594,7 @@ void AppMenuModel::createViewMenu()
         const auto state = QJsonDocument::fromJson(reader->readAllStandardOutput()).object();
         if (status || state.isEmpty()) return;
         for (auto *group : view->findChildren<QActionGroup *>()) {
+            if (!state.contains(group->objectName())) continue;
             const auto selected = state.value(group->objectName()).toString();
             for (auto *action : group->actions()) action->setChecked(action->data().toString() == selected);
         }
@@ -664,6 +718,7 @@ void AppMenuModel::update()
 
 void AppMenuModel::onActiveWindowChanged()
 {
+    m_windowUpdate.stop();
     const QModelIndex activeTaskIndex = m_tasksModel->activeTask();
     if (!activeTaskIndex.isValid() && showingFinder()) return;
     if (!activeTaskIndex.isValid() && m_containmentStatus == Plasma::Types::AcceptingInputStatus
@@ -680,11 +735,14 @@ void AppMenuModel::onActiveWindowChanged()
     if (m_enableGenericMenu && (filesWindow || !activeTaskIndex.isValid())) ensureFinderMenu();
     QString objectPath = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuObjectPath).toString();
     QString serviceName = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::ApplicationMenuServiceName).toString();
+    // Local: native Wayland Electron apps export a menu KWin never attaches to the window.
     if (serviceName.isEmpty() || objectPath.isEmpty()) {
         const uint pid = m_tasksModel->data(activeTaskIndex, TaskManager::AbstractTasksModel::AppPid).toUInt();
         std::tie(serviceName, objectPath) = exportedMenuForPid(pid);
     }
-    updateApplicationMenu(serviceName, objectPath);
+    const bool localFallback = (serviceName.isEmpty() || objectPath.isEmpty())
+        && (!activeTaskIndex.isValid() || activeTaskIndex.data(TaskManager::AbstractTasksModel::IsWindow).toBool());
+    updateApplicationMenu(serviceName, objectPath, localFallback);
     if (!activeTaskIndex.isValid()) updateFinderMenu();
     else if (serviceName.isEmpty() || objectPath.isEmpty()) updateGenericMenu();
     Q_EMIT activeAppNameChanged();
@@ -866,7 +924,7 @@ void AppMenuModel::updateFinderMenu()
 {
     ensureFinderMenu();
     if (m_menu == m_finderMenu.get()) return;
-    Q_EMIT menuSourceAboutToChange();
+    if (m_menu) Q_EMIT menuSourceAboutToChange();
     m_menu = m_finderMenu.get();
     setMenuAvailable(true);
     setVisible(true);
@@ -946,9 +1004,9 @@ void AppMenuModel::setLoadingTitles(const QVariantList &titles)
 /// Swap the watched dbus service / object. The old importer is
 /// destroyed when ``m_importer`` is reassigned (unique_ptr); the new
 /// one starts publishing via ``modelNeedsUpdate``.
-void AppMenuModel::updateApplicationMenu(const QString& serviceName, const QString& menuObjectPath)
+void AppMenuModel::updateApplicationMenu(const QString& serviceName, const QString& menuObjectPath, bool localFallback)
 {
-    if (serviceName.isEmpty() && menuObjectPath.isEmpty() && m_genericMenu
+    if (localFallback && m_serviceName.isEmpty() && m_genericMenu
         && m_genericTarget.isValid() && m_genericTarget == m_tasksModel->activeTask()) return;
     if (m_serviceName == serviceName && m_menuObjectPath == menuObjectPath && m_importer) {
         QMetaObject::invokeMethod(m_importer.get(), "updateMenu", Qt::QueuedConnection);
@@ -977,12 +1035,13 @@ void AppMenuModel::updateApplicationMenu(const QString& serviceName, const QStri
     m_genericMenu.reset();
     m_genericTarget = QPersistentModelIndex();
     ++m_shortcutGeneration;
-    setMenuAvailable(false);
+    // A local replacement is ready in this same call stack. Hiding the bar
+    // here would detach and rebuild its Repeater before the queued reset.
+    if (!localFallback) setMenuAvailable(false);
     Q_EMIT modelNeedsUpdate();
 
     if (serviceName.isEmpty() || menuObjectPath.isEmpty()) {
-        setMenuAvailable(false);
-        setVisible(false);
+        if (!localFallback) setVisible(false);
         m_serviceName = QString();
         m_menuObjectPath = QString();
         m_serviceWatcher->setWatchedServices({});
@@ -1137,7 +1196,7 @@ void AppMenuModel::updateGenericMenu()
         setVisible(true);
         return;
     }
-    Q_EMIT menuSourceAboutToChange();
+    if (m_menu) Q_EMIT menuSourceAboutToChange();
     m_menu.clear();
     m_genericMenu = std::make_unique<ShellMenu>();
     m_genericTarget = target;

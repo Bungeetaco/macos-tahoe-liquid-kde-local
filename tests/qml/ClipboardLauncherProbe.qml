@@ -25,22 +25,27 @@ Timer {
             if (phase === -1) {
                 root.visible = true;
             } else if (phase === 0) {
+                verify(main.searchBar.width === root.width / kicker.interfaceScale - 2 * kicker.categorySideInset,
+                       "Applications search fills the panel between its content margins");
                 appsSize = Qt.size(root.width, root.height);
                 LauncherInteraction.click(main.searchBar.testMenuButton.testButton);
-                const actions = LauncherInteraction.menuState().actions;
+                const menu = main.searchBar.testMenuButton.testMenu;
+                const actions = menu.actions;
                 const index = actions.findIndex(action => action.text === "Clipboard");
                 verify(index >= 0, "clipboard option is present");
-                for (let i = 0; i < actions.length && LauncherInteraction.menuState().active !== "Clipboard"; ++i)
-                    LauncherInteraction.key(Qt.Key_Down);
-                LauncherInteraction.key(Qt.Key_Return);
-                verify(main.clipboardMode, "options menu opens clipboard history");
+                verify(menu.visible, "launcher options are open");
+                for (let i = 0; i < actions.length && menu.selectedIndex !== index; ++i)
+                    LauncherInteraction.keyToView(menu.mainItem, Qt.Key_Down);
+                LauncherInteraction.keyToView(menu.mainItem, Qt.Key_Return);
             } else if (phase === 1) {
-                // The daemon can reply while the applications view is still fading out.
-                const transitionFinished = main.clipboardProgress === 1;
+                // The daemon can reply before the compact panel finishes revealing its content.
+                const transitionFinished = main.clipboardMode && !root.pageResizing && pageReveal.progress === 1;
                 if ((!main.clipboard.available || !transitionFinished) && ++waits < 20) return;
                 verify(transitionFinished, "clipboard transition completed");
-                verify(root.width === appsSize.width
-                       && root.height < appsSize.height, "clipboard opens in its compact frame");
+                verify(root.width === Math.round(root.compactWidth * kicker.interfaceScale) && root.width < appsSize.width
+                       && root.height === appsSize.height, "clipboard narrows while keeping the category height");
+                verify(main.searchBar.width === root.width / kicker.interfaceScale - 2 * kicker.categorySideInset,
+                       "Clipboard search fills the compact panel");
                 verify(main.clipboard.available, "real daemon available");
                 verify(main.clipboard.entries.length === 3, "history loaded");
                 verify(!main.detachedSearch, "history shares its search surface");
@@ -73,13 +78,17 @@ Timer {
                     && Qt.size(root.width, root.height) === appsSize;
                 if (!returned && ++waits < 8) return;
                 verify(returned, "return to applications");
+                const controls = main.searchBar.testMenuButton;
+                verify(!controls.testClear.visible, "Applications hides the clear button");
+                verify(!controls.testMenu.actions.some(action => action.text === "Clear history"),
+                       "navigation menu omits clear history");
                 main.showClipboard(true);
             } else if (phase === 7) {
-                const loaded = main.clipboard.active && main.clipboard.available
-                    && main.clipboard.entries.length === 3;
-                if (!loaded && ++waits < 20) return;
-                verify(loaded, "history reloaded before clear");
-                main.clipboard.clear();
+                const controls = main.searchBar.testMenuButton;
+                if ((!controls.testClear.visible || pageReveal.progress !== 1) && ++waits < 20) return;
+                verify(controls.testClear.visible && controls.testClear.enabled, "Clipboard shows the clear button");
+                LauncherInteraction.click(controls.testClear);
+                verify(!controls.menuOpen, "one click clears history directly");
             } else if (phase === 8) {
                 // The D-Bus action and its subsequent list notification are asynchronous.
                 // Assert the final state, not whether both replies arrived within one timer tick.

@@ -11,11 +11,15 @@
 #include <KGlobalAccel>
 #include <KGlobalShortcutInfo>
 #include <KConfigGroup>
+#include <KConfigWatcher>
 #include <KSharedConfig>
 #include <QAction>
+#include <QFile>
 #include <QIcon>
+#include <QStandardPaths>
 #include <QPainter>
 #include <QQuickItem>
+#include <QUrl>
 #include <QVariantList>
 #include <qqmlregistration.h>
 #include <algorithm>
@@ -24,7 +28,44 @@ class LauncherApplications : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(bool goldenGateEdition READ goldenGateEdition CONSTANT)
+    Q_PROPERTY(QVariant smartSearchOverride READ smartSearchOverride NOTIFY smartSearchChanged)
 public:
+    explicit LauncherApplications(QObject *parent = nullptr)
+        : QObject(parent)
+        , m_config(KSharedConfig::openConfig(QStringLiteral("mactahoelauncherrc"), KConfig::SimpleConfig))
+        , m_watcher(KConfigWatcher::create(m_config))
+    {
+        connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+            if (group.name() == QStringLiteral("Search"))
+                Q_EMIT smartSearchChanged();
+        });
+    }
+
+    bool goldenGateEdition() const {
+        const auto marker = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+            QStringLiteral("plasma/plasmoids/org.kde.mac-tahoe-liquid-kde.launcher/contents/edition"));
+        QFile file(marker);
+        return !marker.isEmpty() && file.open(QIODevice::ReadOnly)
+            && file.readLine().trimmed() == QByteArrayLiteral("MacGoldenGate");
+    }
+
+    QVariant smartSearchOverride() const {
+        const KConfigGroup group(m_config, QStringLiteral("Search"));
+        return group.hasKey("SmartSearchEnabled") ? QVariant(group.readEntry("SmartSearchEnabled", false)) : QVariant();
+    }
+
+    Q_INVOKABLE QVariant appsButtonIcon(const QString &name, const QString &custom) const {
+        // Kirigami can resolve a file URL by its basename in the current
+        // theme. Keep named icons live, but load explicit files directly.
+        const QString source = custom.isEmpty() ? name : custom;
+        const QUrl url(source);
+        const QString path = url.isLocalFile() ? url.toLocalFile() : source;
+        if (path.startsWith(QLatin1Char('/')))
+            return QVariant::fromValue(QIcon(path));
+        return source;
+    }
+
     Q_INVOKABLE QIcon menuIcon(const QVariant &decoration) const {
         const QIcon source = decoration.canConvert<QIcon>() ? decoration.value<QIcon>()
             : QIcon::fromTheme(decoration.toString());
@@ -52,15 +93,9 @@ public:
         return KConfigGroup(&config, QStringLiteral("Search")).readEntry("SmartSearchEnabled", editionDefault);
     }
 
-    Q_INVOKABLE bool detachedSearchEnabled(bool editionDefault) const {
-        const KConfig config(QStringLiteral("mactahoelauncherrc"), KConfig::SimpleConfig);
-        const KConfigGroup search(&config, QStringLiteral("Search"));
-        return search.readEntry("SmartSearchEnabled", search.readEntry("AlwaysShowSpotlight", editionDefault));
-    }
-
     Q_INVOKABLE void registerSearchShortcut(QQuickItem *launcher, const QString &label) {
         // Plasma may load more than one launcher or recreate its QML engine.
-        // Keep one shortcut and let a surviving applet handle activation.
+        // Keep one pair of actions and let a surviving applet handle activation.
         static QList<QQuickItem *> launchers;
         static QAction *action = nullptr;
         if (!launcher || launchers.contains(launcher)) return;
@@ -79,6 +114,16 @@ public:
             if (!launchers.isEmpty())
                 QMetaObject::invokeMethod(launchers.first(), "toggleFloatingSearch");
         });
+        // Match the menu bar's Siri button. The existing Apps widget and
+        // both Spotlight bindings remain independent of this opt-in action.
+        auto *siri = new QAction(QStringLiteral("Siri AI"), action);
+        siri->setObjectName(QStringLiteral("mac-launchpad-siri"));
+        connect(siri, &QAction::triggered, [] {
+            if (!launchers.isEmpty())
+                QMetaObject::invokeMethod(launchers.first(), "openFloatingSearch", Q_ARG(QVariant, QVariant(true)));
+        });
+        KGlobalAccel::setGlobalShortcut(siri, QList<QKeySequence>{});
+
         const QKeySequence preferred(Qt::ALT | Qt::Key_Space);
         const QKeySequence alternate(Qt::ALT | Qt::META | Qt::Key_Space);
         const QList<QKeySequence> defaults{preferred, alternate};
@@ -137,4 +182,9 @@ public:
         (new KIO::ApplicationLauncherJob(service))->start();
         return true;
     }
+Q_SIGNALS:
+    void smartSearchChanged();
+private:
+    KSharedConfig::Ptr m_config;
+    KConfigWatcher::Ptr m_watcher;
 };

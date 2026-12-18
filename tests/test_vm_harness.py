@@ -30,12 +30,6 @@ SYSTEMD_CLOUD_PATHS = tuple(
 )
 
 
-@pytest.fixture(autouse=True)
-def local_vm_source(monkeypatch):
-    # These harness tests exercise QEMU and image verification against a local fixture.
-    monkeypatch.setenv("VM_SOURCE_DIR", str(REPO))
-
-
 def _provision_script(path: Path) -> str:
     """Return cloud-init's YAML block scalar exactly as bash receives it."""
     content = path.read_text().split("    content: |\n", 1)[1]
@@ -189,19 +183,11 @@ def test_plymouth_render_harness_does_not_depend_on_active_window_focus():
     assert "xdotool windowactivate" not in PLYMOUTH_RENDER
 
 
-def test_plymouth_render_harness_forces_visible_progress():
-    assert "on_boot_progress(0, 0.65)" in PLYMOUTH_RENDER
-    assert "Plymouth.SetBootProgressFunction(mttkde_harness_progress)" in PLYMOUTH_RENDER
-    assert "on_boot_progress(duration, 0.65)" in PLYMOUTH_RENDER
-    assert "apply_layout" not in PLYMOUTH_RENDER
-
-
 def test_plymouth_render_harness_validates_pixels_and_propagates_failure():
     for invariant in (
         "captured the desktop, not Plymouth",
         "logo is missing or off-centre",
-        "boot progress fill is missing",
-        "shutdown unexpectedly shows a progress bar",
+        "unexpectedly shows a progress bar",
         "Plymouth log contains a script error",
     ):
         assert invariant in PLYMOUTH_RENDER

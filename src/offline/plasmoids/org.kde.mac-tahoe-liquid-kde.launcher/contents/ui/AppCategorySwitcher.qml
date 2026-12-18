@@ -17,14 +17,10 @@ Item {
 
     signal categorySwitched(int index)
 
-    ListView {
+    LauncherTagStrip {
         id: categorySwitcher
+        labels: (model || []).map(category => category.name)
         spacing: main.smartSurface ? kicker.siriCategorySpacing : kicker.categorySpacing
-        orientation: ListView.Horizontal
-        interactive: contentWidth > width
-        boundsBehavior: Flickable.StopAtBounds
-        flickDeceleration: 1500
-        clip: true
         highlightResizeDuration: 0
         highlightMoveDuration: 50
         anchors.fill: parent
@@ -41,6 +37,8 @@ Item {
             required property int index
             readonly property var pillSamples: main.categorySamples(labelItem, categorySwitcher,
                 main.layerOver(baseFill, feedbackFill))
+            horizontalPadding: categorySwitcher.tagPadding
+            width: (categorySwitcher.minimumWidths[index] ?? implicitWidth) + categorySwitcher.extraPerTag
             height: categorySwitcher.height
             focusPolicy: Qt.TabFocus
             text: model.name
@@ -54,24 +52,5 @@ Item {
             }
         }
 
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: (event) => {
-                if (!categorySwitcher.interactive) {
-                    event.accepted = false;
-                    return;
-                }
-                const pixels = event.pixelDelta.x || event.pixelDelta.y;
-                if (pixels) {
-                    categorySwitcher.cancelFlick();
-                    const start = categorySwitcher.originX;
-                    categorySwitcher.contentX = Math.max(start, Math.min(
-                        start + categorySwitcher.contentWidth - categorySwitcher.width,
-                        categorySwitcher.contentX - pixels));
-                } else {
-                    categorySwitcher.flick((event.angleDelta.x || event.angleDelta.y) * 15, 0);
-                }
-            }
-        }
     }
 }

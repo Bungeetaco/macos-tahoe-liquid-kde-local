@@ -6,12 +6,15 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <QCoreApplication>
 #include <QCursor>
+#include <QEvent>
 #include <QIcon>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QTest>
 #include <QVariantMap>
 
@@ -104,5 +107,44 @@ public:
     }
     Q_INVOKABLE QSize bufferSize(QQuickWindow *window) {
         return window->grabWindow().size() / window->devicePixelRatio();
+    }
+    Q_INVOKABLE QString env(const QString &name) const {
+        return qEnvironmentVariable(name.toUtf8().constData());
+    }
+    Q_INVOKABLE void movePointer(QQuickWindow *window, qreal x, qreal y) {
+        if (!window) return;
+        const QPoint local(qRound(x), qRound(y));
+        QCursor::setPos(window->mapToGlobal(local));
+        QTest::mouseMove(window, local);
+        QCoreApplication::processEvents();
+    }
+    Q_INVOKABLE void sendSyntheticPointerMove(QQuickWindow *window, qreal x, qreal y) {
+        // Reproduces Plasma PanelView::event() cloning a non-spontaneous
+        // Fitts's Law mouse/hover event projected inward into Finder/Trashcan.
+        if (!window) return;
+        const QPointF local(x, y);
+        const QPointF global = window->mapToGlobal(local);
+        QMouseEvent synthetic(QEvent::MouseMove, local, global, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &synthetic);
+        QCoreApplication::processEvents();
+    }
+    Q_INVOKABLE void leaveWindow(QQuickWindow *window) {
+        if (!window) return;
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(window, &leave);
+        QCoreApplication::processEvents();
+    }
+    Q_INVOKABLE void movePointerOnPopup(QQuickWindow *popup, qreal x, qreal y) {
+        if (!popup) return;
+        const QPoint local(qRound(x), qRound(y));
+        QCursor::setPos(popup->mapToGlobal(local));
+        QTest::mouseMove(popup, local);
+        QCoreApplication::processEvents();
+    }
+    Q_INVOKABLE QRectF itemSceneBounds(QQuickItem *item) const {
+        if (!item) return {};
+        const QPointF topLeft = item->mapToScene(QPointF(0.0, 0.0));
+        const QPointF bottomRight = item->mapToScene(QPointF(item->width(), item->height()));
+        return QRectF(topLeft, bottomRight).normalized();
     }
 };

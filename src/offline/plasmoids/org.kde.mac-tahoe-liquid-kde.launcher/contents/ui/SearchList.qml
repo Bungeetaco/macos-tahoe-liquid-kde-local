@@ -5,21 +5,52 @@
 // A REWRITE BASED ON THIS IMPLEMENTATION STILL DRAWS ON TAHOE. CREDIT THE SOURCE.
 
 import QtQuick
-import org.kde.kirigami as Kirigami
 import org.kde.mac.tahoe.launcher as Native
-import org.kde.plasma.extras as PlasmaExtras
 
-AppListView {
+FocusScope {
     id: searchList
-    model: Native.SpotlightModel { id: matches }
+    readonly property bool listMode: kicker.useContentList(main.category === MainView.Applications)
+    readonly property Item currentView: listMode ? rows : tiles
+    Native.SpotlightModel { id: matches }
+    ResultTags {
+        id: tags
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: main.scopedResults
+        results: matches
+        scope: main.category === MainView.Files ? Native.SpotlightModel.Files
+            : main.category === MainView.Actions ? Native.SpotlightModel.Actions : Native.SpotlightModel.Applications
+        onRefocus: main.focusSearch()
+    }
+    AppListView {
+        id: rows
+        searchResults: true
+        anchors.fill: parent
+        anchors.topMargin: tags.visible ? tags.height + kicker.categorySpacing : 0
+        visible: searchList.listMode
+        focus: visible
+        model: visible ? tags.viewModel : null
+        section.property: main.scopedResults ? "" : "group"
+        onCountChanged: currentIndex = count ? 0 : -1
+    }
+    AppGridView {
+        id: tiles
+        searchResults: true
+        columns: Math.max(1, Math.floor(width / root.cellSizeWidth))
+        anchors.fill: parent
+        anchors.topMargin: tags.visible ? tags.height + kicker.categorySpacing : 0
+        visible: !searchList.listMode
+        focus: visible
+        model: visible ? tags.viewModel : null
+    }
     function updateResults() {
-        const active = root.visible && !main.clipboardMode;
+        const active = root.browserVisible && !main.clipboardMode;
         const text = active ? main.searchText : "";
         const scope = active && main.category === MainView.Files ? Native.SpotlightModel.Files
             : active && main.category === MainView.Actions ? Native.SpotlightModel.Actions
             : text ? Native.SpotlightModel.Applications : Native.SpotlightModel.Everywhere;
         matches.search(text, scope);
-        deferHoverAtCurrentPosition();
+        rows.deferHoverAtCurrentPosition();
     }
     Connections {
         target: main
@@ -28,14 +59,10 @@ AppListView {
     }
     Connections {
         target: root
-        function onVisibleChanged() { searchList.updateResults(); }
+        function onBrowserVisibleChanged() { searchList.updateResults(); }
     }
-    onCountChanged: currentIndex = count ? 0 : -1
-    PlasmaExtras.PlaceholderMessage {
-        anchors.centerIn: parent
-        visible: !searchList.count && !matches.searchPending
-        text: i18nc("@info:status", "No matches")
-        Kirigami.Theme.textColor: "white"
-        iconName: "edit-none-symbolic"
+    SearchEmptyState {
+        anchors.fill: searchList.currentView
+        visible: !searchList.currentView.count && !matches.searchPending
     }
 }

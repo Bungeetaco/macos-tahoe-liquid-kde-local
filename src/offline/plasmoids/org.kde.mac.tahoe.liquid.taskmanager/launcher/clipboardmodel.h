@@ -8,6 +8,7 @@
 #pragma once
 #include <QObject>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -24,6 +25,7 @@ class ClipboardModel : public QObject
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(bool serviceAvailable READ serviceAvailable NOTIFY serviceAvailableChanged)
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -33,10 +35,17 @@ public:
     {
         QDBusConnection::sessionBus().connect(service(), QStringLiteral("/Clipboard"), service(),
             QStringLiteral("changed"), this, SLOT(refresh()));
+        auto *bus = QDBusConnection::sessionBus().interface();
+        m_serviceAvailable = bus && bus->isServiceRegistered(service()).value();
         connect(&m_service, &QDBusServiceWatcher::serviceOwnerChanged, this,
-            [this] { refresh(); });
+            [this](const QString &, const QString &, const QString &owner) {
+                m_serviceAvailable = !owner.isEmpty();
+                Q_EMIT serviceAvailableChanged();
+                refresh();
+            });
     }
     bool active() const { return m_active; }
+    bool serviceAvailable() const { return m_serviceAvailable; }
     bool available() const { return m_available; }
     QVariantList entries() const { return m_entries; }
     QString error() const { return m_error; }
@@ -83,6 +92,7 @@ public Q_SLOTS:
     }
 Q_SIGNALS:
     void activeChanged();
+    void serviceAvailableChanged();
     void changed();
     void copied();
 private:
@@ -93,23 +103,27 @@ private:
         return msg;
     }
     void action(const QString &method, const QVariantList &args, bool copying = false) {
-        if (!m_active || !m_available) return;
+        if (method == QStringLiteral("clearHistory") ? !m_serviceAvailable : (!m_active || !m_available)) return;
         const auto activation = m_activation;
+        const auto generation = m_generation;
         auto msg = message(method); msg.setArguments(args);
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, copying, activation] {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, copying, activation, generation] {
             const QDBusPendingReply<> reply = *watcher;
             watcher->deleteLater();
             if (!m_active || activation != m_activation) return;
             m_error = reply.isError() ? tr("Clipboard action failed. Try again.") : QString();
             Q_EMIT changed();
             if (!reply.isError() && copying) Q_EMIT copied();
-            else refresh();
+            // A mutation normally emits changed before the D-Bus reply.
+            // Fall back to a read for errors or services that sent no signal.
+            else if (reply.isError() || generation == m_generation) refresh();
         });
     }
     QDBusServiceWatcher m_service;
     QVariantList m_entries;
     QString m_error;
     quint64 m_generation = 0, m_activation = 0;
+    bool m_serviceAvailable = false;
     bool m_active = false, m_available = false;
 };

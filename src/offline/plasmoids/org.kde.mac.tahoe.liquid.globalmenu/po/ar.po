@@ -23,6 +23,9 @@ msgstr[5] "التحديثات: %1"
 msgid "&Copy"
 msgstr "ن&سخ"
 
+msgid "&Desktop"
+msgstr "&سطح المكتب"
+
 msgid "&Edit"
 msgstr "ت&حرير"
 
@@ -47,9 +50,6 @@ msgstr "&تراجع"
 msgid "&View"
 msgstr "&عرض"
 
-msgid "1 update"
-msgstr "تحديث واحد"
-
 msgid "About %1"
 msgstr "حول %1"
 
@@ -61,6 +61,9 @@ msgstr "عن هذا الكمبيوتر"
 
 msgid "About window:"
 msgstr "حول النافذة:"
+
+msgid "Adapt to wallpaper"
+msgstr "التكيّف مع الخلفية"
 
 msgid "App Store:"
 msgstr "متجر التطبيقات:"
@@ -85,6 +88,9 @@ msgstr "ترتيب"
 
 msgid "Automatic"
 msgstr "تلقائي"
+
+msgid "Black"
+msgstr "أسود"
 
 msgid "Bottom"
 msgstr "الأسفل"
@@ -163,6 +169,9 @@ msgstr "ملء"
 
 msgid "Finder"
 msgstr "Finder"
+
+msgid "Follow theme"
+msgstr "اتباع السمة"
 
 msgid "Force Quit:"
 msgstr "القوة الإقلاع:"
@@ -332,6 +341,9 @@ msgstr "إعدادات النظام…"
 msgid "System menu"
 msgstr "قائمة النظام"
 
+msgid "Text Color"
+msgstr "لون النص"
+
 msgid "Top"
 msgstr "الأعلى"
 
@@ -364,6 +376,9 @@ msgstr "عرض إعدادات النظام"
 
 msgid "Water"
 msgstr "ماء"
+
+msgid "White"
+msgstr "أبيض"
 
 msgid "Window"
 msgstr "نافذة"

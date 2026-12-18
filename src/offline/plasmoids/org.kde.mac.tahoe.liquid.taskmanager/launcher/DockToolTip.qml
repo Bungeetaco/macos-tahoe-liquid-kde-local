@@ -28,6 +28,25 @@ Item {
     property alias text: label.text
     // Plasma reparents the delegate into its shared tooltip window on hover.
     readonly property var popup: tip.popupOwner && Window.window?.mainItem === tip.popupOwner ? Window.window : null
+    // Track only the real shared tooltip popup. Never fall back to
+    // tip.Window.window: before reparenting that is the Dock's own PanelView,
+    // and unregistering it would strip the Dock wave's event filter.
+    property var previousTooltipWindow: null
+    function trackPopup() {
+        if (previousTooltipWindow === popup)
+            return;
+        if (previousTooltipWindow)
+            DockWaveController.unregisterTooltipWindow(previousTooltipWindow);
+        previousTooltipWindow = popup;
+        if (popup)
+            DockWaveController.registerTooltipWindow(popup);
+    }
+    onPopupChanged: trackPopup()
+    Component.onCompleted: trackPopup()
+    Component.onDestruction: {
+        if (previousTooltipWindow)
+            DockWaveController.unregisterTooltipWindow(previousTooltipWindow);
+    }
     readonly property Item frame: {
         for (const child of popup?.contentItem.children ?? []) {
             for (const item of child.children) {
@@ -79,6 +98,28 @@ Item {
         property: "title"
         when: tip.ownsVisibleFrame
         value: tip.compact ? "mttkde-dock-label" : "mttkde-dock-preview"
+    }
+    property int waveScaleRevision: 0
+    Connections {
+        target: DockWaveController
+        function onWindowMaxScaleChanged() {
+            tip.waveScaleRevision += 1;
+        }
+    }
+    readonly property int dockWaveTooltipMargin: {
+        void tip.waveScaleRevision;
+        if (!tip.popup || !tip.popup.visible)
+            return 0;
+        // Re-evaluate when the shared ToolTipDialog switches visualParent.
+        void tip.popup.visualParent;
+        return DockWaveController.tooltipMargin(tip.popup);
+    }
+    Binding {
+        target: tip.popup
+        property: "margin"
+        when: !!tip.popup && tip.popup.visible && tip.dockWaveTooltipMargin > 0
+        value: tip.dockWaveTooltipMargin
+        restoreMode: Binding.RestoreBindingOrValue
     }
     PopupBackdrop { id: sampler; window: tip.popup }
     Loader {

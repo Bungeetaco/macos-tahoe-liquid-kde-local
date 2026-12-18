@@ -16,6 +16,8 @@ Controls.AbstractButton {
     readonly property color feedbackFill: Qt.rgba(1, 1, 1, feedback.opacity)
     implicitWidth: Math.ceil(label.implicitWidth) + 2 * horizontalPadding
     implicitHeight: kicker.categoryHeight
+    leftInset: 0
+    rightInset: 0
     horizontalPadding: 10
     verticalPadding: 0
     hoverEnabled: true
@@ -23,6 +25,7 @@ Controls.AbstractButton {
 
     contentItem: Text {
         id: label
+        elide: Text.ElideRight
         text: pill.text
         font: pill.font
         color: pill.textInk

@@ -617,6 +617,7 @@ def test_auto_update_pulls_and_reexecs_install(cli_module, monkeypatch):
 @pytest.fixture
 def _deps_env(monkeypatch, cli_module):
     import distro
+    monkeypatch.setattr(distro, "_installed_package_batch", lambda packages: None)
     monkeypatch.setattr(cli_module, "_BASE_DEPS", [("cmake", "cmake")])
     monkeypatch.setattr(cli_module, "step_exists", lambda feature: True)
     monkeypatch.setattr(cli_module, "should_process",
@@ -791,7 +792,7 @@ def test_check_deps_collects_deps_from_separately_run_steps(
 
 
 def test_run_install_body_stops_before_download_when_deps_fail(
-        monkeypatch, cli_module):
+        monkeypatch, cli_module, sandbox):
     monkeypatch.setattr(cli_module, "run_preflight", lambda _operation: True)
     monkeypatch.setattr(cli_module, "verify_plasma", lambda: True)
     monkeypatch.setattr(cli_module, "_check_deps", lambda _feat: False)
@@ -808,17 +809,50 @@ def test_run_install_body_stops_before_download_when_deps_fail(
     assert cli_module._run_install_body({}) == 1
 
 
-@pytest.mark.parametrize("existing,reset,layout_runs", [
-    (False, False, False), (True, False, False), (True, True, True),
+def test_failed_activation_still_starts_plasma_monitor(cli_module, monkeypatch, sandbox):
+    import desktop_backup
+    from steps import theme_switch
+
+    # Failing the first activation step used to leave the session unprotected
+    # until the next login, even after a successful switcher replacement.
+    for name in ("run_preflight", "verify_plasma", "_check_selected_inputs", "_check_deps",
+                 "_prepare_downloads", "_run_builds_or_abort"):
+        monkeypatch.setattr(cli_module, name, lambda *args: True)
+    monkeypatch.setattr(cli_module, "INSTALL_ORDER", ())
+    monkeypatch.setattr(cli_module, "errors", [])
+    monkeypatch.setattr(desktop_backup, "record_component", lambda feature: None)
+    monkeypatch.setattr(theme_switch, "is_systemd", lambda: False)
+    switcher = sandbox / "mac-tahoe-theme-switch"
+    monkeypatch.setattr(theme_switch, "BIN_DEST", switcher)
+
+    def run_phase(feature, phase):
+        if (feature, phase) == ("theme_switch", "install"):
+            switcher.write_text('#!/bin/sh\nprintf "%s" "$1" > "$0.invocation"\n')
+            switcher.chmod(0o755)
+        return (feature, phase) != ("apply", "install")
+
+    monkeypatch.setattr(cli_module, "run_phase", run_phase)
+    assert cli_module._run_install_steps({"apply_theme": True}) == 1
+    assert (sandbox / "mac-tahoe-theme-switch.invocation").read_text() == "start-watcher"
+
+
+@pytest.mark.parametrize("existing,reset,layout_runs,old_bar,new_bar", [
+    (False, False, False, True, True), (True, False, False, True, True),
+    (True, True, True, True, True), (True, False, False, True, False),
+    (True, False, False, False, True), (True, False, False, False, False),
+    (True, True, True, True, False),
 ])
 @pytest.mark.parametrize("file_manager", ["nautilus", "dolphin", "keep"])
 def test_wizard_update_preserves_layout_and_respects_file_manager(
-        monkeypatch, cli_module, existing, reset, layout_runs, file_manager):
+        monkeypatch, cli_module, sandbox, existing, reset, layout_runs, old_bar, new_bar, file_manager):
+    import desktop_backup
     import json
     import installer_choices
     from steps import nautilus
 
-    selected = installer_choices.defaults() | {"reset_layout": reset, "files": file_manager}
+    monkeypatch.setattr(desktop_backup, "_theme_targets", lambda name: [])
+    monkeypatch.setattr(installer_choices, "installed_choices", lambda: {"panel": old_bar} if existing else None)
+    selected = installer_choices.defaults() | {"reset_layout": reset, "files": file_manager, "panel": new_bar}
     monkeypatch.setenv("MTTKDE_WIZARD_OPTIONS", json.dumps(selected))
     features = installer_choices.features(selected, cli_module.DEFAULT_FEATURES,
                                           existing_install=existing)
@@ -834,16 +868,19 @@ def test_wizard_update_preserves_layout_and_respects_file_manager(
     monkeypatch.setattr(nautilus, "_set_default", lambda *args: defaults.append(args) or True)
 
     assert cli_module._run_install_body(features) == 0
-    # Force the retry condition: preservation must skip both layout passes.
-    assert phases.count(("layout", "install")) == (2 if layout_runs else 0)
+    # A stale installation probe must never submit a second rebuild.
+    assert phases.count(("layout", "install")) == (1 if layout_runs else 0)
     assert phases.index(("plasmoids", "migrate_widget_spacing")) < phases.index(("apply", "restart_plasma"))
     assert phases.index(("apply", "restart_plasma")) < phases.index(("plasmoids", "place_desktop_widgets"))
     if layout_runs:
         assert phases.index(("apply", "restart_plasma")) < phases.index(("layout", "install"))
     else:
         assert ("layout", "finish_reset") not in phases
+    assert phases.count(("layout", "set_top_bar")) == int(not reset and old_bar != new_bar)
     if not reset:
-        assert [phase for step, phase in phases if step == "layout"] == ["refresh_installed_packages", "repair_kept_dock_motion"]
+        changes = ["set_top_bar"] if old_bar != new_bar else []
+        assert [phase for step, phase in phases if step == "layout"] == [
+            "refresh_installed_packages", *changes, "repair_kept_dock_motion", "configure_component_scales"]
     assert (("nautilus", "install") in phases) == (file_manager == "nautilus")
     assert defaults == ([(nautilus.DOLPHIN_DESKTOP, mime)
                          for mime in (nautilus.MIME_FOLDER, nautilus.MIME_SEARCH)]
@@ -1012,3 +1049,15 @@ def test_fresh_install_ignores_stale_keep_launcher_marker(sandbox, monkeypatch):
     assert not choices.use_user_launcher()
     monkeypatch.setenv("MTTKDE_EXISTING_INSTALL", "true")
     assert choices.use_user_launcher()
+
+
+def test_check_deps_rechecks_only_missing_after_transaction(monkeypatch, cli_module, _deps_env):
+    calls = []
+
+    def query(packages):
+        calls.append(packages)
+        return set(packages) - {"cmake"} if len(calls) == 1 else set(packages)
+    monkeypatch.setattr(_deps_env, "_installed_package_batch", query)
+    monkeypatch.setattr(cli_module, "pkg_sync_install", lambda *names: names == ("cmake",))
+    assert cli_module._check_deps({})
+    assert calls == [["cmake", "vulkan-headers", "vulkan-icd-loader"], ["cmake"]]

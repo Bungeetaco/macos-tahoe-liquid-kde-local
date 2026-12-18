@@ -1,7 +1,6 @@
 /*
     Fork: MacTahoe Liquid KDE — adds configurable empty/full icons.
-    Replaces compiled C++ backend with shell commands so no build step
-    is needed.
+    Shares the launcher module’s KDE Trash monitor across Dock instances.
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -56,19 +55,24 @@ PlasmoidItem {
     readonly property string cfgEmptyIcon: Plasmoid.configuration.emptyIcon || "user-trash"
     readonly property string cfgFullIcon: Plasmoid.configuration.fullIcon || "user-trash-full"
 
-    property int trashCount: 0
+    readonly property int trashCount: NativeLauncher.TrashMonitor.count
     readonly property bool hasContents: trashCount > 0
-    property bool emptying: false
+    property string emptyCommand: ""
+    readonly property bool emptying: emptyCommand !== ""
     property bool containsAcceptableDrag: false
+
+    function shellQuote(value) {
+        return "'" + value.replace(/'/g, "'\\''") + "'";
+    }
 
     Plasmoid.title: i18n("Trash")
     toolTipSubText: {
         if (emptying) {
-            return "Emptying\u2026";
+            return i18n("Emptying…");
         } else if (hasContents) {
-            return trashCount === 1 ? "One item" : trashCount + " items";
+            return i18n("Items in the trash: %1", trashCount);
         }
-        return "Empty";
+        return i18n("The trash is empty");
     }
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
@@ -94,29 +98,6 @@ PlasmoidItem {
 
     Plasmoid.onActivated: Qt.openUrlExternally("trash:/")
 
-    // trash monitoring (polls every 3 s)
-    P5Support.DataSource {
-        id: trashMonitor
-        engine: "executable"
-        connectedSources: [cmd]
-        interval: 3000
-
-        readonly property string cmd:
-            "ls -1A \"$HOME/.local/share/Trash/files/\" 2>/dev/null | wc -l"
-
-        onNewData: (sourceName, data) => {
-            if (sourceName === cmd) {
-                let n = parseInt(data["stdout"]) || 0;
-                if (n !== root.trashCount) {
-                    root.trashCount = n;
-                }
-                if (root.emptying && n === 0) {
-                    root.emptying = false;
-                }
-            }
-        }
-    }
-
     // command runner
     P5Support.DataSource {
         id: executable
@@ -124,6 +105,9 @@ PlasmoidItem {
         connectedSources: []
 
         onNewData: (sourceName, data) => {
+            if (sourceName === root.emptyCommand) {
+                root.emptyCommand = "";
+            }
             disconnectSource(sourceName);
         }
 
@@ -165,12 +149,10 @@ PlasmoidItem {
             icon.name: "trash-empty-symbolic"
             enabled: root.hasContents && !root.emptying
             onTriggered: {
-                root.emptying = true;
-                executable.exec(
-                    "kdialog --warningyesno 'Permanently delete all items in the trash?' "
-                    + "--title 'Empty Trash' && ktrash6 --empty "
-                    + "|| true"
-                );
+                root.emptyCommand = "kdialog --warningyesno " + root.shellQuote(i18n("Permanently delete all items in the trash?"))
+                    + " --title " + root.shellQuote(i18n("Empty Trash")) + " && ktrash6 --empty "
+                    + "|| true";
+                executable.exec(root.emptyCommand);
             }
         }
     ]
@@ -187,6 +169,7 @@ PlasmoidItem {
 
         // macOS Dock separator between the apps and the Trash.
         Rectangle {
+            id: trashDivider
             visible: root.separatorGap > 0
             width: 1
             height: Math.round(parent.height * 0.62)
@@ -194,6 +177,16 @@ PlasmoidItem {
             x: Math.round(root.separatorGap / 2)
             color: Kirigami.Theme.textColor
             opacity: 0.32
+            NativeLauncher.DockWaveAgent {
+                id: trashDividerWave
+                item: trashDivider
+                enabled: root.inPanel && Plasmoid.formFactor === PlasmaCore.Types.Horizontal && trashDivider.visible
+                divider: true
+                topEdge: Plasmoid.location === PlasmaCore.Types.TopEdge
+            }
+            transform: Translate {
+                x: trashDividerWave.shiftX
+            }
         }
 
         DragDrop.DropArea {
@@ -228,7 +221,7 @@ PlasmoidItem {
                     let url = event.mimeData.urls[i].toString();
                     if (url.startsWith("file://")) {
                         let path = decodeURIComponent(url.substring(7));
-                        paths.push("'" + path.replace(/'/g, "'\\''") + "'");
+                        paths.push(root.shellQuote(path));
                     }
                 }
 

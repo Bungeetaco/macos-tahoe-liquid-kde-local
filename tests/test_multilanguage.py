@@ -36,6 +36,7 @@ LANGUAGES = localization.CATALOG_CODES
     ("fr_FR.UTF-8", "fr"), ("fr-CA", "fr"), ("fr_BE@euro", "fr"),
     ("it_IT.UTF-8", "it"), ("it-CH", "it"), ("italian", "en"),
     ("ru_RU.UTF-8", "ru"), ("ru-UA", "ru"), ("ru_RU@euro", "ru"), ("russian", "en"),
+    ("uk_UA.UTF-8", "uk"), ("uk-UA", "uk"), ("uk@euro", "uk"), ("ukrainian", "en"),
     ("ja_JP.UTF-8", "ja"), ("ko_KR", "ko"), ("ar-EG", "ar"), ("hi_IN", "hi"),
     ("nl_BE", "nl"), ("pl_PL", "pl"), ("tr_TR", "tr"),
     ("french", "en"), ("debug", "en"), ("esperanto", "en"),
@@ -147,6 +148,18 @@ def test_installed_helpers_translate_without_repository_or_pythonpath(
     assert not result.stderr.startswith("Usage:")
 
     assert "Traceback" not in result.stderr
+
+
+def test_installed_helpers_embed_catalogs_as_one_json_string(repo):
+    # The theme switcher stays resident; a dict literal of every catalog
+    # costs tens of MB to compile, the same data as one string does not.
+    source = standalone_source((repo / "src/scripts/theme_switch.py").read_text())
+    namespace_line = next(line for line in source.splitlines()
+                          if line.startswith("_translation_namespace = "))
+    assert ".loads(" in namespace_line
+    namespace = {}
+    exec(namespace_line, namespace)
+    assert namespace["_translation_namespace"]["_BUNDLED_CATALOGS"] == localization._TRANSLATIONS
 
 
 def test_launcher_categories_do_not_depend_on_translated_names(repo):

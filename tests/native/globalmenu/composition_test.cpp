@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QMenu>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTest>
 #include <QQmlEngine>
 #include <QQmlProperty>
@@ -42,6 +43,9 @@ private Q_SLOTS:
         QVERIFY(panel);
         panel->setFormFactor(Plasma::Types::Horizontal);
         panel->setLocation(Plasma::Types::TopEdge);
+        QAction existing(QStringLiteral("Other panel action"));
+        auto panelActions = panel->qmlContextualActions();
+        panelActions.append(&panelActions, &existing);
         auto *bar = panel->createApplet(QStringLiteral("org.kde.mac.tahoe.liquid.globalmenu"));
         QVERIFY(bar);
         QVERIFY2(!bar->failedToLaunch(), qPrintable(bar->launchErrorMessage()));
@@ -56,6 +60,15 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(item->fullRepresentationItem(), 10000);
         auto *model = bar->property("model").value<QObject *>();
         QVERIFY(model);
+        auto *textColor = model->property("textColorAction").value<QAction *>();
+        QVERIFY(textColor && textColor->menu());
+        QTRY_COMPARE(panel->contextualActions().count(textColor), 1);
+        QVERIFY(panel->contextualActions().contains(&existing));
+        panel->setLocation(Plasma::Types::BottomEdge);
+        QTRY_VERIFY(!panel->contextualActions().contains(textColor));
+        QVERIFY(panel->contextualActions().contains(&existing));
+        panel->setLocation(Plasma::Types::TopEdge);
+        QTRY_COMPARE(panel->contextualActions().count(textColor), 1);
         auto *tasks = model->findChild<TaskManager::TasksModel *>();
         QVERIFY(tasks);
         QStandardItemModel source(1, 1);
@@ -68,7 +81,23 @@ private Q_SLOTS:
         QTRY_VERIFY(tasks->sourceModel());
         tasks->setSourceModel(&source);
         Q_EMIT tasks->activeTaskChanged();
-        QTRY_VERIFY(model->property("menuAvailable").toBool());
+        auto *rows = qobject_cast<QAbstractItemModel *>(model);
+        QVERIFY(rows);
+        const int titleRole = rows->roleNames().key("activeMenu", -1);
+        QVERIFY(titleRole >= 0);
+        // Finder also has four entries. Wait for the actual target before
+        // opening a popup, then exercise a burst with no net focus change.
+        QTRY_COMPARE(rows->index(0, 0).data(titleRole).toString(), QStringLiteral("&Edit"));
+        QVERIFY(model->property("menuAvailable").toBool());
+        QSignalSpy sourceChanges(model, SIGNAL(menuSourceAboutToChange()));
+        for (int i = 0; i < 100; ++i) {
+            source.setData(task, false, Roles::IsActive);
+            Q_EMIT tasks->activeTaskChanged();
+            source.setData(task, true, Roles::IsActive);
+            Q_EMIT tasks->activeTaskChanged();
+        }
+        QCoreApplication::processEvents();
+        QCOMPARE(sourceChanges.count(), 0);
         auto *representation = item->fullRepresentationItem();
         QQmlProperty minimumWidth(representation, QStringLiteral("Layout.minimumWidth"), qmlContext(representation));
         QVERIFY(minimumWidth.isValid());

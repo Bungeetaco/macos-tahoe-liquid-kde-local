@@ -201,13 +201,12 @@ class Guest:
 
     def installed_captures(self, *, capture_only):
         self.assert_identity()
-        if capture_only:
-            self.phase('mount-source', 'mkdir -p /home/tester/repo && '
-                       '(mountpoint -q /home/tester/repo || '
-                       'sudo mount -t 9p -o trans=virtio,version=9p2000.L,ro repo /home/tester/repo) && '
-                       'findmnt --mountpoint /home/tester/repo --types 9p --options ro >/dev/null')
+        self.phase('mount-source', 'mkdir -p /home/tester/repo && '
+                   '(mountpoint -q /home/tester/repo || '
+                   'sudo mount -t 9p -o trans=virtio,version=9p2000.L,ro repo /home/tester/repo) && '
+                   'findmnt --mountpoint /home/tester/repo --source repo --types 9p --options ro >/dev/null')
         self.phase('prepare', f'mkdir -p {WORKTREE} && '
-                   f'rsync -a --delete --exclude=.git --exclude=.vm --exclude=build '
+                   f'rsync -a --checksum --delete --exclude=.git --exclude=.vm --exclude=build '
                    f'/home/tester/repo/ {WORKTREE}/')
         if not capture_only:
             self.probe('baseline', 'baseline')

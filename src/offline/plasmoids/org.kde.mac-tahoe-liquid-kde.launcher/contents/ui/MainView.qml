@@ -29,22 +29,56 @@ Item {
     readonly property bool clipboardMode: category === MainView.Clipboard
     readonly property bool scopedResults: category === MainView.Files || category === MainView.Actions
     readonly property bool showingResults: scopedResults || searching
-    property real clipboardProgress: clipboardMode ? 1 : 0
-    Behavior on clipboardProgress {
-        enabled: root.visible
-        NumberAnimation { duration: kicker.switchDuration; easing.type: Easing.InOutCubic }
+    PageReveal {
+        id: pageReveal
+        onSwitchPage: page => main.applyCategory(page)
+        active: root.visible
+        resizing: root.pageResizing
+        duration: Math.round(kicker.switchDuration / 2)
     }
     readonly property var clipboard: clipboardModel
     readonly property var clipboardList: clipboardView
     Tahoe.ClipboardModel {
         id: clipboardModel
-        active: root.visible && (main.clipboardMode || main.clipboardProgress > 0)
-        onCopied: root.visible = false
+        active: root.browserVisible && main.clipboardMode
+        onCopied: root.toggle()
     }
     function showClipboard(value) {
         selectCategory(value ? MainView.Clipboard : MainView.Applications);
     }
+    property var previousCategories: []
+    readonly property bool canGoBack: pageReveal.pendingPage < 0
+        && (searching || category !== MainView.Applications || root.fromSpotlight)
+    function goBack() {
+        if (!canGoBack) return;
+        if (root.fromSpotlight && !root.smartSearch) {
+            if (kicker.incomingWindow === kicker.spotlightWindow) return;
+            kicker.prepareSwitch(root, kicker.spotlightWindow);
+            kicker.spotlightWindow.returnFromApps(root.width, root.height);
+            return;
+        }
+        if (searchText) {
+            searchBar.textField.clear();
+            focusSearch();
+        } else if (previousCategories.length) {
+            const previous = previousCategories[previousCategories.length - 1];
+            previousCategories = previousCategories.slice(0, -1);
+            pageReveal.navigate(previous);
+        } else if (root.fromSpotlight && kicker.spotlightWindow) {
+            kicker.prepareSwitch(root, kicker.spotlightWindow);
+            kicker.spotlightWindow.openSearch(root.smartSearch);
+            kicker.spotlightWindow.choosing = true;
+        } else if (category !== MainView.Applications) {
+            pageReveal.navigate(MainView.Applications);
+        }
+    }
     function selectCategory(next) {
+        if (root.visible && category !== next && pageReveal.pendingPage < 0)
+            previousCategories = previousCategories.concat(category);
+        if (category !== next || pageReveal.pendingPage >= 0) pageReveal.navigate(next);
+        else applyCategory(next);
+    }
+    function applyCategory(next) {
         category = next;
         searchText = "";
         focusSearch();
@@ -54,22 +88,20 @@ Item {
         if (smartSurface && kicker.spotlightWindow.inputField.text !== searchText)
             kicker.spotlightWindow.inputField.text = searchText;
     }
-    readonly property Item browserKeyTarget: clipboardMode ? clipboardView : showingResults ? searchList : appList.viewItem
+    readonly property Item browserKeyTarget: clipboardMode ? clipboardView : showingResults ? searchList.currentView : appList.viewItem
 	readonly property bool searching: searchText !== ""
-	readonly property var searchBar: smartSurface ? browserControls : detachedSearch ? detachedSearchBar : inlineSearchBar
+	readonly property var searchBar: smartSurface ? browserControls : inlineSearchBar
 	readonly property bool detachedSearch: root.floatingSearch
 	readonly property bool tahoeStyle: true // Both entry points use the current Apps grid.
 	readonly property real inlineSearchHeight: 40
-	readonly property real searchPopupHeight: searchPopup.height
-	readonly property real searchPopupGap: 11
 	readonly property real gridTopSpacing: detachedSearch ? 31 : 14
 	// QWindow.active also includes transient parents/siblings, such as the panel.
 	readonly property bool popupHasFocus: {
-		var window = searchPopup.focusWindow;
+		var window = Tahoe.ShellDialog.focusWindow;
 		const visited = new Set();
 		while (window && !visited.has(window)) {
 			visited.add(window);
-			if (window === root || (root.fromSpotlight && window === kicker.spotlightWindow) || (searchPopup.visible && window === searchPopup)) {
+			if (window === root || (root.fromSpotlight && window === kicker.spotlightWindow)) {
 				return true;
 			}
 			// Include our context menus, but never the panel or its other popups.
@@ -78,118 +110,42 @@ Item {
 		return false;
 	}
 	onPopupHasFocusChanged: root.checkDismissal()
+	readonly property alias spotlightMenuOpen: browserMenu.menuOpen
 	readonly property bool menuOpen: searchBar.menuOpen || clipboardView.menuOpen
 
 	function focusSearch() {
-		if (!root.visible || kicker.outgoingWindow === root) return;
+		if (!root.browserVisible || kicker.outgoingWindow === root) return;
         if (smartSurface) {
             kicker.spotlightWindow.requestActivate();
             kicker.spotlightWindow.inputField.forceActiveFocus(Qt.PopupFocusReason);
             root.openingSearchFocus = false;
             return;
         }
-		if (detachedSearch) {
-			// Map the child only after the app panel has opened. Native parent
-			// visibility changes can otherwise hide it during a rapid reopen.
-			searchPopup.visible = true;
-			searchPopup.activate();
-		} else {
-			root.requestActivate();
-		}
-		searchBar.textField.forceActiveFocus(Qt.PopupFocusReason);
-		if (!detachedSearch && searchBar.textField.activeFocus) root.openingSearchFocus = false;
-	}
-
-	function closeSearchPopup() {
-		searchPopup.visible = false;
-	}
-
-	onDetachedSearchChanged: {
-		if (!detachedSearch) closeSearchPopup();
-		inlineSearchBar.closeMenu();
-		detachedSearchBar.closeMenu();
-		Qt.callLater(function() {
-			root.reposition();
-			if (root.visible) {
-				focusSearch();
-			}
-		});
-	}
-	onSearchPopupHeightChanged: root.reposition()
+        root.requestActivate();
+        inlineSearchBar.textField.forceActiveFocus(Qt.PopupFocusReason);
+        if (inlineSearchBar.textField.activeFocus) root.openingSearchFocus = false;
+    }
 	onMenuOpenChanged: {
-		if (!menuOpen && root.visible) {
+		if (!menuOpen && root.browserVisible) {
 			root.checkDismissal();
 		}
 	}
 
-    Connections {
-        target: root
-        function onFromSpotlightChanged() {
-            if (root.fromSpotlight) main.closeSearchPopup();
-        }
-    }
     Item {
         id: browserControls
-        parent: main.smartSurface ? kicker.spotlightWindow.browserOptionsSlot : main
-        visible: main.smartSurface
+        parent: kicker.spotlightWindow ? kicker.spotlightWindow.browserOptionsSlot : main
+        visible: !!kicker.spotlightWindow?.visible
         anchors.fill: parent
         readonly property var textField: kicker.spotlightWindow?.inputField
         readonly property bool menuOpen: browserMenu.menuOpen
-        MenuButton { id: browserMenu; anchors.centerIn: parent }
+        MenuButton {
+            id: browserMenu
+            anchors.centerIn: parent
+            showClipboardTools: kicker.spotlightWindow?.browsing === true && main.clipboardMode
+        }
     }
 
-	Tahoe.LauncherSearchPopup {
-		id: searchPopup
-		objectName: "launcherSearchPopup"
-		visualParent: root.contentItem
-		popupDirection: Qt.TopEdge
-		margin: main.searchPopupGap
-		transientParent: root
-		visible: false
-		onFocusWindowChanged: {
-			if (focusWindow === searchPopup && root.openingSearchFocus) {
-				detachedSearchBar.textField.forceActiveFocus(Qt.PopupFocusReason);
-				root.openingSearchFocus = false;
-			}
-		}
-		// PopupPlasmaWindow stays open by default. Its hideOnWindowDeactivate
-		// property only exists in Plasma 6.7+; our focus group handles dismissal.
-		readonly property int requestedWidth: Math.min(520, root.width)
-		readonly property int requestedHeight: 86
-		function syncSize() {
-			width = requestedWidth;
-			height = requestedHeight;
-		}
-		width: requestedWidth
-		height: requestedHeight
-		onRequestedWidthChanged: Qt.callLater(syncSize)
-		onRequestedHeightChanged: Qt.callLater(syncSize)
-		onWidthChanged: if (width !== requestedWidth) Qt.callLater(syncSize)
-		onHeightChanged: if (height !== requestedHeight) Qt.callLater(syncSize)
-
-		mainItem: FocusScope {
-			id: detachedSearchSlot
-            SiriFrameTint {
-                visible: main.smartSurface
-                x: -searchPopup.leftPadding
-                y: -searchPopup.topPadding
-                width: searchPopup.width
-                height: searchPopup.height
-                radius: height / 2
-            }
-			SearchBar {
-				id: detachedSearchBar
-                detachedWindow: true
-				anchors.fill: parent
-				Keys.priority: Keys.AfterItem
-				Keys.forwardTo: clipboardMode ? clipboardView : showingResults ? searchList : appList.viewItem
-			}
-		}
-	}
-
-    Tahoe.PopupBackdrop { id: appBackdrop; window: root }
-    Tahoe.PopupBackdrop { id: searchBackdrop; window: searchPopup }
-    Tahoe.GlassSettings { id: searchMaterial; component: "search" }
+    Tahoe.PopupBackdrop { id: appBackdrop; window: main.smartSurface ? kicker.spotlightWindow : root }
     function materialFill(settings) {
         const saved = isDarkTheme ? settings.darkOpacity : settings.lightOpacity;
         return LauncherGlass.base(saved);
@@ -209,7 +165,7 @@ Item {
             profile.scope === "component" ? view.visibleSamples : samples, profile) : textColor;
     }
     function categorySamples(label, view, backing) {
-        if (!root.glassSettings.dynamicTinting || !root.visible) return [];
+        if (!label.visible || !root.browserVisible || !root.glassSettings.dynamicTinting) return [];
         appBackdrop.backdropRevision;
         view.contentX;
         for (let ancestor = label; ancestor; ancestor = ancestor.parent) {
@@ -224,13 +180,13 @@ Item {
     }
     // Moving glyphs immediately leave their sampled backdrop. Keep their last
     // tint during a flick and sample the final position when scrolling settles.
-    readonly property var appsViewport: showingResults ? searchList : appList.viewItem
-    readonly property Item scrollingContent: root.visible && !clipboardMode && root.glassSettings.dynamicTinting
+    readonly property var appsViewport: showingResults ? searchList.currentView : appList.viewItem
+    readonly property Item scrollingContent: root.browserVisible && !clipboardMode && root.glassSettings.dynamicTinting
         && (appsViewport?.moving || appsViewport?.movedWithWheel) ? appsViewport.contentItem : null
     readonly property color appMaterialFill: materialFill(root.glassSettings)
     readonly property var labelProfile: root.glassSettings.contrastProfiles["launcher.label"]
     function useTextRuns(label) {
-        return root.visible && root.glassSettings.dynamicTinting && (labelProfile.scope === "letter"
+        return label.visible && root.browserVisible && root.glassSettings.dynamicTinting && (labelProfile.scope === "letter"
             || (labelProfile.scope === "line" && label.wrapMode !== Text.NoWrap && label.maximumLineCount > 1));
     }
     function labelRuns(item, value) {
@@ -249,11 +205,9 @@ Item {
             appBackdrop.surfaceForeground(item, rect, fallback, fallback, fill, profile, material, overlay, index), runs, scrolling);
     }
     function labelColor(item, sampleX = item.width / 2, overlay = "transparent", detached = false, fallback = main.textColor, textWidth = item.contentWidth, field = null) {
-        if (!root.glassSettings.dynamicTinting) return fallback;
-        const sampler = detached ? searchBackdrop : appBackdrop;
-        const settings = detached ? searchMaterial : root.glassSettings;
-        return Tahoe.AdaptiveContrast.resolve(sampler, item, fallback, materialFill(settings),
-            field ? "launcher.search" : "launcher.label", field ?? item, sampler.window.contentItem, fallback, sampleX, textWidth, overlay, null, -1, field || detached ? null : main.scrollingContent);
+        if (!item.visible || !root.browserVisible || !root.glassSettings.dynamicTinting) return fallback;
+        return Tahoe.AdaptiveContrast.resolve(appBackdrop, item, fallback, appMaterialFill,
+            field ? "launcher.search" : "launcher.label", field ?? item, root.contentItem, fallback, sampleX, textWidth, overlay, null, -1, field || detached ? null : main.scrollingContent);
     }
 	readonly property color textColor: "#f7f7f8"
 	readonly property string textFont: smartSurface ? "SF Pro Text" : Kirigami.Theme.defaultFont.family
@@ -273,12 +227,14 @@ Item {
 		appList.reset()
 	}
 	function reset(){
+        previousCategories = [];
         category = MainView.Applications;
 		searchBar.textField.clear()
 		appList.reset()
 	}
 
 	ColumnLayout {
+        opacity: main.smartSurface ? 1 : pageReveal.progress
 
 		anchors.top: parent.top
 		anchors.left: parent.left
@@ -293,21 +249,18 @@ Item {
 			Layout.fillWidth: true
 			Layout.preferredHeight: main.inlineSearchHeight
 			Layout.maximumHeight: Layout.preferredHeight
-			Layout.rightMargin: fs.innerPadding
 
 			SearchBar {
 				id: inlineSearchBar
 				anchors.fill: parent
 				Keys.priority: Keys.AfterItem
-				Keys.forwardTo: clipboardMode ? clipboardView : showingResults ? searchList : appList.viewItem
+				Keys.forwardTo: clipboardMode ? clipboardView : showingResults ? searchList.currentView : appList.viewItem
 			}
 		}
 
 		Rectangle {
 			visible: !main.detachedSearch
 			Layout.fillWidth: true
-			Layout.leftMargin: main.clipboardMode ? 0 : 5
-			Layout.rightMargin: fs.innerPadding + (main.clipboardMode ? 0 : 5)
 			Layout.topMargin: main.clipboardMode ? 6 : 8
 			Layout.bottomMargin: main.clipboardMode ? 6 : kicker.categoryTopInset
 			height: main.clipboardMode ? 1.5 : 1
@@ -317,14 +270,13 @@ Item {
 		Item {
 			Layout.fillWidth: true
 			Layout.fillHeight: true
+            enabled: main.smartSurface || pageReveal.progress > 0
 			clip: true
 
 			Item {
 				anchors.fill: parent
-				opacity: 1 - main.clipboardProgress
-				visible: opacity > 0
+				visible: !main.clipboardMode
 				enabled: !main.clipboardMode
-				transform: Translate { x: -16 * main.clipboardProgress }
 
 				AllAppsList {
 					id: appList
@@ -332,7 +284,7 @@ Item {
 					opacity: main.showingResults ? 0 : 1
 					visible: opacity > 0
 					enabled: !main.showingResults
-					Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutQuart } }
+					Behavior on opacity { enabled: pageReveal.progress === 1; NumberAnimation { duration: 100; easing.type: Easing.OutQuart } }
 					Keys.priority: Keys.AfterItem
 					Keys.forwardTo: searchBar.textField
 				}
@@ -343,7 +295,7 @@ Item {
 					opacity: main.showingResults ? 1 : 0
 					visible: opacity > 0
 					enabled: main.showingResults
-					Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutQuart } }
+					Behavior on opacity { enabled: pageReveal.progress === 1; NumberAnimation { duration: 100; easing.type: Easing.OutQuart } }
 					Keys.priority: Keys.AfterItem
 					Keys.forwardTo: searchBar.textField
 				}
@@ -353,12 +305,8 @@ Item {
 				id: clipboardView
 				anchors.fill: parent
                 anchors.topMargin: main.smartSurface ? 7 : 0
-				anchors.leftMargin: 4
-				anchors.rightMargin: fs.innerPadding + anchors.leftMargin
-				opacity: main.clipboardProgress
-				visible: opacity > 0
+				visible: main.clipboardMode
 				enabled: main.clipboardMode
-				transform: Translate { x: 16 * (1 - main.clipboardProgress) }
 			}
 		}
 	}

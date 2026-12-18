@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -66,22 +67,36 @@ This project customizes the look and feel of your KDE desktop on Linux. It does 
 > Experimental. Receives daily updates. Updates may break compatibility. Avoid production systems; [report issues here](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/new).
 >
 > **Development status — about 70% complete.** We expect to finish in a few weeks. In the meantime, you may encounter bugs, and some parts of the desktop still look or behave differently from macOS.
+>
+> **PRs welcome!** If a bug keeps happening on your setup, please send a pull request with your fix. It could help others even if we can’t reproduce it here.
 
 <br>
 
 ### Demo
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Golden Gate Appearance settings with the Iridescence wallpaper and Liquid Glass preview" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Golden Gate Appearance settings with the Iridescence wallpaper and Liquid Glass preview with Control Center open" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="Tahoe installer, from the welcome screen to the installation review" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 Press **Alt+Space** for Spotlight, or use Spotlight and Search or Ask in the menu bar.
+
+### Update the theme
+
+Open the Apple menu and choose **System Settings…** → **General** → **Software Update**. Click **Check for updates**. If an update is available, choose **Update now**.
+
+![Software Update](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+In this example, **Up to date** means the theme already has the latest version for the selected channel.
+
+To open the classic KDE settings, go to **System Settings…** → **General** → **Open KDE System Settings**.
+
+If Plasma keeps restarting, review recent events under **General → Report a bug**. After the first event, open `crash_logs/plasma-events.log` on your desktop. If Settings won’t open, run `~/.local/bin/mac-tahoe-theme-switch logs` in a terminal. The theme keeps up to 4 KiB locally. You choose what to share.
 
 <br>
 
@@ -162,6 +177,10 @@ Thanks to everyone who contributed code or reported issues across Tahoe and Gold
   <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
   <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
   <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -176,8 +195,8 @@ Thanks to everyone who contributed code or reported issues across Tahoe and Gold
 6. **Desktop widgets.** Arrange calendars, weather, photos, media players and lyrics on the desktop. Choose a photo folder, filter media players or change which calendar events appear.
 7. **Notifications.** Review grouped notification history, act on glass banners and reply directly when the app supports it.
 8. **Clipboard history.** Find copied text and images, reuse an earlier item or pin something you want to keep.
-9. **Files and apps.** Browse files with the Finder-style Nautilus layout, use supported GTK app menus in the menu bar and apply the Firefox theme with a backup of your profile.
-10. **Tahoe Terminal.** Open Tahoe Terminal from Applications for bytedump’s glass Kitty profile, Finder folder glyphs and a Bash title that follows the current directory. Use `--no-terminal` to skip it during installation.
+9. **Files and apps.** Finder (Nautilus) and Settings use a rounded sidebar inset from the window edge. Use supported GTK app menus in the menu bar and apply the Firefox theme with a backup of your profile.
+10. **Tahoe Terminal.** Open Tahoe Terminal from Applications for bytedump’s glass Kitty profile, Finder folder glyphs and a Bash title that follows the current directory. Run `./installer --terminal` to include this optional profile and its dependencies. Upgrades remember your choice. Use `./installer --no-terminal` to skip it.
 11. **System information and startup.** View hardware and system details in About This Computer and choose an optional matching boot splash.
 12. **Installation and recovery.** Choose components in the graphical installer, keep your existing panel layout and restore backed-up settings on uninstall.
 13. **Software updates.** Settings checks for recommended releases by default. Turn on experimental updates to check both channels. See the edition, version and release summary, then update or check again. If local changes block an update, you can save them in a Git stash from the same panel.
@@ -215,6 +234,7 @@ To free disk space while keeping your Git checkout and local work:
 | 🇫🇷 French | ![Available](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italian | ![Available](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Russian | ![Available](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 Ukrainian | ![Available](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 Japanese | ![Available](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 Korean | ![Available](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 Arabic | ![Available](https://img.shields.io/badge/Available-1A7F37) |
@@ -289,21 +309,7 @@ desktop. Log in as `tester` with password `tester`; SSH is available on
 `/home/tester/macos-tahoe-liquid-kde`; the host repository is mounted read-only.
 Use `./vm debian --clean` to rebuild the disposable guest from scratch.
 
-All 11 distributions in this table passed live VM qualification. Select a status badge for reviewed screenshots and test results.
-
-| | Name | Status |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | Debian testing / sid (Plasma 6.6+) | [![VM verified](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[Status · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS and Home Manager (testing)**
 
@@ -433,4 +439,4 @@ If a credit is missing, please [open an issue](https://github.com/lestercorderom
 </details>
 
 
-[Installer screenshots and testing](TESTING.md).
+[Installer testing](TESTING.md).

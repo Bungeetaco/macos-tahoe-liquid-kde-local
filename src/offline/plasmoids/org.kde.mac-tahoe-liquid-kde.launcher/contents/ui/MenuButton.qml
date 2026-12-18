@@ -6,7 +6,6 @@
 
 import QtQuick
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.plasmoid
 import org.kde.plasma.components 3.0 as PC3
 import org.kde.plasma.extras as PlasmaExtras
 
@@ -15,20 +14,63 @@ Item {
     function closeMenu() { tahoeMenu.close(); }
     readonly property var activeMenu: tahoeMenu
 
-    readonly property bool menuOpen: tahoeMenu.status !== PlasmaExtras.Menu.Closed
+    readonly property bool menuOpen: tahoeMenu.visible
+    property bool showClipboardTools: main.clipboardMode
     readonly property color foregroundColor: "white"
 
-    width: button.width
-    height: button.height
+    implicitWidth: button.width + (clearButton.visible ? clearButton.width + 4 : 0)
+    implicitHeight: button.height
+
+    PC3.RoundButton {
+        id: clearButton
+        objectName: "clearClipboardHistory"
+        anchors.verticalCenter: parent.verticalCenter
+        visible: showClipboardTools
+        enabled: main.clipboard.serviceAvailable
+        flat: true
+        background: Rectangle {
+            visible: clearButton.visualFocus
+            radius: height / 2
+            color: "transparent"
+            border.color: foregroundColor
+        }
+        width: button.width
+        height: button.height
+        Image {
+            anchors.centerIn: parent
+            width: 22
+            height: width
+            source: Qt.resolvedUrl("icons/ClipboardTrash.svg")
+            sourceSize: Qt.size(88, 88)
+            mipmap: true
+            fillMode: Image.PreserveAspectFit
+            opacity: clearButton.enabled ? 1 : 0.6
+        }
+        Accessible.name: i18n("Clear clipboard history")
+        LauncherToolTip {
+            id: clearTip
+            anchor: clearButton
+            visible: clearButton.visible && clearButton.hovered && !clearButton.down && !tahoeMenu.visible
+            delay: Qt.styleHints.mousePressAndHoldInterval
+            text: clearButton.Accessible.name
+        }
+        onClicked: {
+            tahoeMenu.close();
+            clearTip.close();
+            main.clipboard.clear();
+        }
+    }
     
     PC3.RoundButton {
         id: button
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
         Accessible.role: Accessible.ButtonMenu
         Accessible.name: i18n("Launcher options")
 
         flat: true
         // Make it look pressed while the menu is open
-        down: menuOpen || (main.clipboardMode && main.clipboardList.menuOpen) || pressed
+        down: tahoeMenu.visible || (main.clipboardMode && main.clipboardList.menuOpen) || pressed
         
         icon.name: "view-more-symbolic"
         icon.color: foregroundColor
@@ -46,10 +88,11 @@ Item {
         Row {
             visible: main.tahoeStyle
             anchors.centerIn: parent
-            spacing: main.detachedSearch && !main.clipboardMode ? 4 : 2.1
+            spacing: 2.1
             Repeater {
                 model: 3
                 Rectangle {
+                    antialiasing: true
                     width: 2.6
                     height: 2.6
                     radius: width / 2
@@ -63,29 +106,26 @@ Item {
                 width: main.tahoeStyle ? 22 : parent.width
                 height: main.tahoeStyle ? 22 : parent.height
                 color: button.down || (main.tahoeStyle && button.hovered) ? main.contrastBgColor : "transparent"
-                border.width: main.tahoeStyle && (!main.detachedSearch || main.clipboardMode) ? 1.25 : 0
-                border.color: Qt.rgba(foregroundColor.r, foregroundColor.g, foregroundColor.b, 0.85)
                 Behavior on color { ColorAnimation { duration: main.tahoeStyle ? 100 : 0 } }
+                antialiasing: true
+                border.pixelAligned: false
+                border.width: main.tahoeStyle ? 1.25 : 0
+                border.color: Qt.rgba(foregroundColor.r, foregroundColor.g, foregroundColor.b, 0.85)
                 radius: height / 2
             }
         }
         onClicked: {
-            if (menuOpen) activeMenu.close();
-            else {
-                tahoeMenu.confirmClear = false;
-                activeMenu.openRelative();
-            }
+            if (tahoeMenu.visible) tahoeMenu.close();
+            else tahoeMenu.openRelative();
         }
     }
 
     TahoeOptionsMenu {
         id: tahoeMenu
         anchorItem: button
-        property bool confirmClear: false
 
         function openScope(category, spotlightIndex) {
-            if (root.fromSpotlight) {
-                if (!kicker.spotlightWindow.browsing) kicker.openFloatingSearch(root.smartSearch);
+            if (kicker.spotlightWindow?.visible) {
                 kicker.spotlightWindow.choose(spotlightIndex);
             } else {
                 main.selectCategory(category);
@@ -98,26 +138,27 @@ Item {
             objectName: "grid"
             text: i18n("Grid")
             checkable: true
-            checked: !Plasmoid.configuration.showAllAppsInList
-            onClicked: {
-                Plasmoid.configuration.showAllAppsInList = false;
-                Plasmoid.configuration.showAllAppsInGrid = true;
-            }
+            checked: kicker.contentViewMode === "grid"
+            onClicked: kicker.setContentViewMode("grid")
         },
         PlasmaExtras.MenuItem {
             objectName: "list"
             text: i18n("List")
             checkable: true
-            checked: Plasmoid.configuration.showAllAppsInList
-            onClicked: {
-                Plasmoid.configuration.showAllAppsInList = true;
-                Plasmoid.configuration.showAllAppsInGrid = false;
-            }
+            checked: kicker.contentViewMode === "list"
+            onClicked: kicker.setContentViewMode("list")
         },
-        PlasmaExtras.MenuItem { separator: true },
+        PlasmaExtras.MenuItem {
+            objectName: "auto"
+            text: i18n("Auto")
+            checkable: true
+            checked: kicker.contentViewMode === "auto"
+            onClicked: kicker.setContentViewMode("auto")
+        },
+        PlasmaExtras.MenuItem { text: i18n("Sections"); section: true },
         PlasmaExtras.MenuItem {
             text: i18n("Applications")
-            onClicked: main.selectCategory(MainView.Applications)
+            onClicked: tahoeMenu.openScope(MainView.Applications, 0)
         },
         PlasmaExtras.MenuItem {
             text: i18n("Files")
@@ -130,19 +171,7 @@ Item {
         PlasmaExtras.MenuItem {
             objectName: "clipboard"
             text: i18n("Clipboard")
-            onClicked: main.showClipboard(true)
-        },
-        PlasmaExtras.MenuItem {
-            visible: main.clipboardMode
-            enabled: main.clipboard.available
-            text: tahoeMenu.confirmClear ? i18n("Confirm clear history") : i18n("Clear history")
-            onClicked: {
-                if (tahoeMenu.confirmClear) main.clipboard.clear();
-                else {
-                    tahoeMenu.confirmClear = true;
-                    Qt.callLater(() => { if (button.visible && main.clipboardMode) tahoeMenu.openRelative(); });
-                }
-            }
+            onClicked: tahoeMenu.openScope(MainView.Clipboard, 3)
         }
         ]
     }

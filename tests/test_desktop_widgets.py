@@ -26,6 +26,31 @@ def test_bundle_holds_the_widget_set_and_photos():
     assert (archive.parent / "LICENSE").read_text().startswith("                    GNU GENERAL PUBLIC LICENSE")
 
 
+def test_optional_widgets_ship_ukrainian_sources_and_catalogs(tmp_path):
+    import gettext
+    import json
+
+    archive = ROOT / "src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst"
+    subprocess.run(["tar", "--zstd", "-xf", str(archive), "-C", str(tmp_path)], check=True)
+    packages = sorted(tmp_path.glob("com.jaxparrow07.macoswidgets.*"))
+    assert len(packages) == 15
+    for package in packages:
+        plugin = json.loads((package / "metadata.json").read_text())["KPlugin"]
+        assert plugin["Name[uk]"] and plugin["Description[uk]"]
+        assert (package / "po/uk.po").is_file()
+        domain = "plasma_applet_" + plugin["Id"]
+        catalog = gettext.translation(domain, package / "contents/locale", languages=["uk"])
+        assert catalog.info()["language"] == "uk"
+        if package.name.endswith(".timer"):
+            assert catalog.gettext("min") == "хв"
+            assert catalog.gettext("sec") == "с"
+        elif package.name.endswith((".weather", ".weatherpanel")):
+            assert catalog.ngettext("No precipitation for %1 day", "No precipitation for %1 days", 1) == "Без опадів протягом %1 дня"
+        elif package.name.endswith(".photos"):
+            for count, unit in [(1, "хвилина"), (2, "хвилини"), (5, "хвилин"), (11, "хвилин"), (21, "хвилина")]:
+                assert catalog.ngettext("%1 minute", "%1 minutes", count) == "%1 " + unit
+
+
 def test_panel_weather_route_preserves_existing_context_actions(tmp_path):
     from weather_panel_settings import MARKER, PLUGIN, stage_configuration_route
 
@@ -36,6 +61,7 @@ def test_panel_weather_route_preserves_existing_context_actions(tmp_path):
     stage_configuration_route(tmp_path / PLUGIN)
     updated = main.read_text()
     assert MARKER in updated
+    assert "alias widgetSurface: glass" not in updated
     assert "section: \"weather_panel\"" in updated
     assert "[refreshAction, settingsEntry].concat(commonActions.list)" in updated
     assert "settingsEntry.available ? Qt.NoButton : Qt.RightButton" in updated
@@ -46,7 +72,8 @@ def test_panel_weather_route_preserves_existing_context_actions(tmp_path):
 def test_migrated_desktop_widget_settings_retire_per_instance_optics(tmp_path):
     from xml.etree import ElementTree
     from desktop_widget_settings import (
-        INACTIVE_FIELDS, MARKER, NAMES, PREFIX, MATERIAL_KEYS, read_schema, stage_configuration_route,
+        INACTIVE_FIELDS, MARKER, NAMES, PREFIX, MATERIAL_KEYS, SECOND_SWEEPS, read_schema,
+        stage_configuration_route,
     )
 
     archive = ROOT / "src/offline/desktop-widgets/liquidglass-kde-widgets.tar.zst"
@@ -68,14 +95,42 @@ def test_migrated_desktop_widget_settings_retire_per_instance_optics(tmp_path):
         assert "blurRadius: contrastSettings.applicationBlurStrength" in updated
         palette = (package / "contents/ui/components/MacOSColors.qml").read_text()
         assert "color labelPrimary:    effectiveLight ?" in palette
+        glass_file = "TextGlass.qml" if variant == "clock-glass-text" else "LiquidGlass.qml"
+        glass = (package / "contents/ui/components" / glass_file).read_text()
+        assert glass.count("widgetInk: NativeInk.WallpaperInk") == 1
+        assert f'profileId: "widget.{variant}"' in glass
+        assert 'scope: "component", correction: "flip", widgetSurface: true' in glass
+        assert "readonly property alias widgetSurface: glass" in updated
+        assert "glass.darkenSurface" in glass
+        assert "widgetSurface.widgetForeground" in palette
+        assert "contrastMaterial.invalidate()" not in glass
+        # A stepped second hand keeps an idle desktop from redrawing every frame.
+        assert "interval: 16\n" not in updated
+        if variant == "city-3":
+            assert updated.count("active: !!root.fullRepresentationItem?.visible") == 1
+        if variant in SECOND_SWEEPS:
+            assert updated.count("Step once per wall-clock second") == 1
+            assert "~60fps" not in updated
+            assert "interval = 1000 - (now % 1000) + 5" in updated
+        if variant in ("clock-analog", "clock-analog-2"):
+            assert "color: colors.adaptive" in updated.split("id: faceBackground", 1)[1]
+        if variant == "clock-glass-text":
+            assert 'glyphColor: glass.useWidgetInk ? glass.widgetForeground' in updated
+            assert 'glyphColor: "#ffffff"' in updated  # keep the hidden mask opaque
         if variant == "weather":
-            assert "weatherForeground: isGlass ? foreground" in palette
+            assert "adaptive ? foreground : isGlass ? foreground" in palette
             assert "color: colors.weatherForeground" in updated.split("MacSpinner {", 1)[1]
         if variant == "photos":
             assert 'solidColor: root.currentPhoto === "" ? colors.solidBackground : colors.photosSolidBackground' in updated
-            assert "opacity: colors.isSolid ? 1.0 : colors.photosPlaceholderOpacity" in updated
+            assert "(colors.isSolid ? 1.0 : colors.photosPlaceholderOpacity)" in updated
+        if variant == "calendar":
+            assert updated.count("PimCalendarSync.qml") == 1
+            assert "plasmoid.configuration.pimCalendarsSync" in updated
+            assert '<entry name="pimCalendarsSync" type="StringList">' in (
+                package / "contents/config/main.xml").read_text()
         stage_configuration_route(package)
         assert main.read_text() == updated
+        assert (package / "contents/config/main.xml").read_text().count("pimCalendarsSync") == (variant == "calendar")
 
 
 def test_shared_widget_editors_preserve_values_and_save_only_the_selected_instance(tmp_path):
@@ -265,3 +320,79 @@ def test_reinstall_updates_unrecorded_widget_and_restores_original(widgets, tmp_
     plasmoids.install_desktop_widgets(False)
     assert (package / 'metadata.json').read_text() == original
     assert (package / 'personal.qml').read_text() == 'original'
+
+
+def test_calendar_settings_save_pim_choices_to_plasmashell(tmp_path):
+    """Settings runs outside plasmashell, whose PIM plugin reads only plasmashellrc."""
+    script = r'''
+import json
+import sys
+sys.path[:0] = ['src/installer', 'src/scripts']
+from PyQt6.QtCore import QCoreApplication, Qt, pyqtSlot
+from PyQt6.QtGui import QStandardItem, QStandardItemModel
+import calendar_provider_settings as settings
+import theme_switch
+
+ID, ENABLED, CHECKED = Qt.ItemDataRole.UserRole + 1, Qt.ItemDataRole.UserRole + 3, Qt.ItemDataRole.UserRole + 4
+
+class PimCalendarsModel(QStandardItemModel):
+    def roleNames(self):
+        return {ID: b"collectionId", ENABLED: b"isEnabled", CHECKED: b"isChecked"}
+
+    def add(self, identifier, checked, parent=None):
+        item = QStandardItem()
+        item.setData(identifier, ID)
+        item.setData(identifier != 1, ENABLED)
+        item.setData(checked, CHECKED)
+        (parent or self.invisibleRootItem()).appendRow(item)
+        return item
+
+    @pyqtSlot("qint64", bool)
+    def setChecked(self, identifier, checked):
+        for row in range(self.rowCount()):
+            for item in [self.item(row)] + [self.item(row).child(i) for i in range(self.item(row).rowCount())]:
+                if item.data(ID) == identifier:
+                    item.setData(checked, CHECKED)
+
+app = QCoreApplication([])
+calls, scripts = [], []
+settings.shutil.which = lambda tool: "/usr/bin/" + tool
+def run(command, **kwargs):
+    calls.append(command)
+    class Result:
+        stdout = "11,40\n"
+    return Result()
+settings.subprocess.run = run
+theme_switch._evaluate_plasma_script = lambda script: scripts.append(script)
+
+model = PimCalendarsModel()
+account = model.add(1, False)
+# This process remembers 12 from an older save; plasmashell enables 11 and 40.
+model.add(11, False, account)
+model.add(12, True, account)
+selection = settings.PimSelection(model, settings.read_pim_calendars(), None)
+assert calls[0][-6:] == ["--file", "plasmashellrc", "--group", "PIMEventsPlugin", "--key", "calendars"]
+assert {i: c for i, _, c in selection.collections()} == {1: False, 11: True, 12: False}
+# Rows that arrive later follow plasmashell too, without undoing the user's clicks.
+model.setChecked(11, False)
+model.add(13, True, account)
+assert {i: c for i, _, c in selection.collections()} == {1: False, 11: False, 12: False, 13: False}
+model.setChecked(12, True)
+selection.save(7)
+assert calls[-1][1:] == ["--file", "plasmashellrc", "--group", "PIMEventsPlugin", "--key", "calendars", "12,40"]
+request = json.loads(scripts[-1].split("const request = ", 1)[1].split(";\n", 1)[0])
+assert request["id"] == 7 and request["items"][:4] == ["12", "40", "-11", "-13"]
+assert request["items"][4].startswith("#") and len(request["items"]) == 5
+'''
+    result = subprocess.run([sys.executable, "-c", script], cwd=ROOT,
+                            env=os.environ | {"QT_QPA_PLATFORM": "offscreen"},
+                            text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_widget_placement_declares_dbus_with_preserved_layout(monkeypatch):
+    from steps import plasmoids
+    monkeypatch.setenv("MTTKDE_WIZARD_OPTIONS", '{"reset_layout":false,"desktop_widgets":true}')
+    assert "qdbus6:qt6-tools" in plasmoids.deps()
+    monkeypatch.setenv("MTTKDE_WIZARD_OPTIONS", '{"reset_layout":false,"desktop_widgets":false}')
+    assert "qdbus6:qt6-tools" not in plasmoids.deps()

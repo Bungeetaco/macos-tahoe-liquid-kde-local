@@ -40,6 +40,24 @@ cd macos-tahoe-liquid-kde
 ./test --vm          # plymouth render harness (requires root, see tests/vm/)
 ```
 
+### Desktop recovery on removal
+
+A fresh install saves the managed Plasma, GTK and file-manager preferences in
+`$XDG_STATE_HOME/mac-tahoe-liquid-kde/desktop-recovery/` (normally under
+`~/.local/state/`). Reinstalling either edition keeps that first snapshot.
+A full uninstall restores the saved configuration files, including the panels,
+wallpaper, shortcuts and folder handler. It restarts a running Plasma shell to
+load the restored layout. Partial removal keeps the recovery point active.
+
+Restoration replaces whole managed configuration files. The latest completed
+uninstall keeps their pre-removal contents in `last-before-removal.json` and
+the restored baseline in `last-restored.json`. Both snapshots are private to
+the user. Existing browser and boot-splash recovery remain component-specific.
+Dependencies and user-installed applications stay installed. A pre-existing
+installation from an older release can save its current setup at upgrade time.
+Its original desktop can only be recovered from a backup made before that
+installation.
+
 ### Official updates and downstream packages
 
 The release workflow publishes only in `lestercorderomurillo/macos-tahoe-liquid-kde`.
@@ -500,10 +518,13 @@ identity and other control flow independent of translated display names.
 Inherited Dock strings retain KDE's taskmanager domain; project-specific
 strings use the project's own domains.
 
-The installer supports English, Spanish, Simplified Chinese, Brazilian Portuguese
-and German. Brazilian Portuguese and German also cover project-owned CLI logs,
-help, recovery diagnostics and Acrylic Glass settings. Maintain their complete
-message catalogs in `src/scripts/locales/pt_BR.json` and `de.json`. Use
+The installer lists its languages in `src/scripts/localization.py`. Maintain
+complete catalogs in `src/scripts/locales/<code>.json`, including `uk.json`
+for Ukrainian. The graphical installer also has dynamic labels and help in
+`src/installer/wizard_translations.py`. Standalone Spotlight loads its own
+`src/offline/spotlight/uk.json` from the Plasma session language. See the
+[widget rebuild instructions](src/offline/desktop-widgets/README.md) for
+the optional pack. Use
 `tr("Complete message: {path}", path=path)` before logging; never interpolate
 before translation. Translate display labels separately, preserving commands,
 paths, configuration values and external tool diagnostics. `step()` translates
@@ -514,7 +535,7 @@ After editing widget or Acrylic Glass strings, run
 Commit the generated `.po` and `.mo` files together. Update localized metadata
 alongside its English source. `tests/test_multilanguage.py` checks coverage,
 placeholders, locale aliases, progress classification and installed helpers
-without access to the checkout. Check both languages visually for clipped text.
+without access to the checkout. Check changed languages visually for clipped text.
 Standalone theme-switch and OLED-care executables embed the localization runtime
 at installation; Nix installs the runtime and catalogs beside the scripts.
 
@@ -570,15 +591,12 @@ for a visible tint on Apps and each pinned application, including System
 Settings. Review the full-size photographs before staging.
 
 ```bash
-./release-screenshots stage-readme-photos --bundle "$PHOTO_BUNDLE" --edition tahoe --destination "$TAHOE"
-./release-screenshots stage-readme-installer --bundle "$PHOTO_BUNDLE" --edition tahoe --destination "$TAHOE"
 ./release-screenshots readme-photos --destination "$TAHOE"
 ```
 
 Use `golden-gate` and its own checkout for the second edition.
 
-Keep the installer gallery in [TESTING.md](TESTING.md); the README links to it
-without embedding installer screenshots. Desktop and Dock photographs stay in the README.
+Record installer test results in [TESTING.md](TESTING.md).
 
 Publish a fix after focused local checks and any component-scoped VM review.
 Record commands, results, coverage limits and source fingerprint in
@@ -822,6 +840,6 @@ experimental updates afterward to receive only recommended versions.
 
 ## Archived screenshots
 
-The active gallery keeps images used by the documentation, installer artwork and capture tools. The complete historical export, its original review records and retired diagnostic screenshots are available in the [v0.102.1 source tree](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/tree/4caa093b566162fd18da1e238acfb25295291693). The current gallery index identifies the retained exports by their original hashes.
+The public gallery contains the Iridescence Appearance cover and the edition’s Dock color animation. Keep other capture files under the ignored build directory.
 
-Desktop VM launches and capture batches resolve the current recommended release before mounting its source. Golden Gate uses the Tahoe commit and defaults from its published wrapper. For qualification of local changes, set `VM_SOURCE_DIR` to the prepared source directory, or pass an explicit `--ref` to `release-screenshots`. Keep trial frames under the ignored build directory. When replacing a published image, update its documentation links and remove superseded files that have no remaining consumer. The Gallery workflow checks these changes.
+Desktop VM launches mount the current local candidate. Golden Gate stages the local Tahoe checkout with its edition defaults. Set `VM_SOURCE_DIR` to select another prepared source. Photography defaults to local HEAD and records the selected commit. Keep trial frames under the ignored build directory. When replacing a published image, update its documentation links and remove superseded files that have no remaining consumer. The Gallery workflow checks these changes.

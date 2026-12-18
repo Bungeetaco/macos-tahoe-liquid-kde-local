@@ -1,6 +1,8 @@
 {
     "KPackageStructure": "Plasma/LookAndFeel",
     "KPlugin": {
+        "Name[uk]": "MacTahoe Liquid (світла)",
+        "Description[uk]": "Світла тема macOS Tahoe Liquid для KDE Plasma",
         "Authors": [
             {
                 "Name": "Lester Cordero Murillo"

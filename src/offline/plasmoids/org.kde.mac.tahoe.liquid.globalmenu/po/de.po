@@ -19,6 +19,9 @@ msgstr[1] "%1 Updates"
 msgid "&Copy"
 msgstr "&Kopieren"
 
+msgid "&Desktop"
+msgstr "&Arbeitsfläche"
+
 msgid "&Edit"
 msgstr "&Bearbeiten"
 
@@ -43,9 +46,6 @@ msgstr "&Rückgängig"
 msgid "&View"
 msgstr "&Ansicht"
 
-msgid "1 update"
-msgstr "1 Update"
-
 msgid "About %1"
 msgstr "Über %1"
 
@@ -57,6 +57,9 @@ msgstr "Über diesen Computer:"
 
 msgid "About window:"
 msgstr "Infofenster:"
+
+msgid "Adapt to wallpaper"
+msgstr "An Hintergrund anpassen"
 
 msgid "App Store:"
 msgstr "App-Store:"
@@ -81,6 +84,9 @@ msgstr "Anordnung"
 
 msgid "Automatic"
 msgstr "Automatisch"
+
+msgid "Black"
+msgstr "Schwarz"
 
 msgid "Bottom"
 msgstr "Unten"
@@ -159,6 +165,9 @@ msgstr "Ausfüllen"
 
 msgid "Finder"
 msgstr "Finder"
+
+msgid "Follow theme"
+msgstr "Dem Design folgen"
 
 msgid "Force Quit:"
 msgstr "Sofort beenden:"
@@ -328,6 +337,9 @@ msgstr "Systemeinstellungen…"
 msgid "System menu"
 msgstr "Systemmenü"
 
+msgid "Text Color"
+msgstr "Textfarbe"
+
 msgid "Top"
 msgstr "Oben"
 
@@ -360,6 +372,9 @@ msgstr "Systemeinstellungen anzeigen"
 
 msgid "Water"
 msgstr "Wasser"
+
+msgid "White"
+msgstr "Weiß"
 
 msgid "Window"
 msgstr "Fenster"

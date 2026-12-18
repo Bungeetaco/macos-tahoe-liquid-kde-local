@@ -178,14 +178,23 @@ def _append_launcher_restore(
     return script
 
 
+def _layout_choices() -> dict:
+    """CLI refreshes without a wizard payload must respect an opted-out bar."""
+    from installer_choices import installed_choices, selected
+    choices = selected()
+    if not choices and not (installed_choices() or {}).get("panel", True):
+        return {"panel": False, "dock": True}
+    return choices
+
+
 def _layout_script_with_launchers(
         script_path: Path, pins: list[str], widget_type: str) -> str | None:
     if not script_path.is_file():
         return None
     script = script_path.read_text()
     if script_path == LAYOUT_SCRIPT:
-        from installer_choices import selected, use_user_launcher
-        choices = selected()
+        from installer_choices import use_user_launcher
+        choices = _layout_choices()
         if use_user_launcher():
             pins = [pin for pin in pins if pin != "applications:org.kde.mac-tahoe-liquid-kde.apps.desktop"]
             script = user_launcher_script() + script
@@ -317,6 +326,79 @@ def set_dock_visibility(mode):
     atomic_write(dock_visibility_preference(), (mode + "\n").encode())
 
 
+def output_scales():
+    """Map Plasma connector names to component scales using active physical modes."""
+    try:
+        result = run_user(["kscreen-doctor", "-j"], capture_output=True, check=True, timeout=5)
+        outputs = json.loads(result.stdout)["outputs"]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return {}
+    scales = {}
+    for output in outputs:
+        if not output.get("enabled"):
+            continue
+        mode = next((m for m in output["modes"] if m["id"] == output["currentModeId"]), None)
+        if mode:
+            size = mode["size"]
+            short, long = sorted((size["width"], size["height"]))
+            scales[output["name"]] = 1.25 if short == 2160 and long in (3840, 4096) else 1
+    return scales
+
+
+def apply_component_scales(choices):
+    from installer_choices import ENUMS
+    scales = {key: choices[key] for key in ("dock_scale", "launcher_scale") if key in choices}
+    if not scales:
+        return
+    for key, value in scales.items():
+        if value not in ENUMS[key]:
+            raise ValueError(f"Invalid scale: {value}")
+    outputs = output_scales() if "auto" in scales.values() else {}
+    script = """
+    (function () {
+        const sizes = SCALES;
+        const byScreen = {};
+        for (const [name, scale] of Object.entries(OUTPUTS)) {
+            const screen = screenForConnector(name);
+            if (screen >= 0) byScreen[screen] = scale;
+        }
+        for (const container of [...panels(), ...desktops()]) {
+            const automatic = byScreen[container.screen] || 1;
+            const widgets = container.widgets();
+            if (sizes.dock_scale && container.location === "bottom" && widgets.some(w =>
+                w.type === "org.kde.mac.tahoe.liquid.icontasks" || w.type === "org.kde.mac.tahoe.liquid.taskmanager")) {
+                container.currentConfigGroup = ["General"];
+                container.writeConfig("automaticDockScale", sizes.dock_scale === "auto");
+                container.height = Math.round(68 * (sizes.dock_scale === "auto" ? automatic : Number(sizes.dock_scale)));
+            }
+            for (const widget of widgets) {
+                if (sizes.launcher_scale && widget.type === "org.kde.mac-tahoe-liquid-kde.launcher") {
+                    widget.currentConfigGroup = ["General"];
+                    widget.writeConfig("automaticLauncherScale", sizes.launcher_scale === "auto");
+                    const scale = sizes.launcher_scale === "auto" ? automatic : Number(sizes.launcher_scale);
+                    widget.writeConfig("interfaceScale", Math.round(100 * scale));
+                    widget.reloadConfig();
+                }
+            }
+        }
+    })()
+    """.replace("SCALES", json.dumps(scales)).replace("OUTPUTS", json.dumps(outputs))
+    if not _evaluate_layout_script(script):
+        raise RuntimeError(tr("Dock preset update failed"))
+
+
+def configure_component_scales():
+    from installer_choices import selected
+    options = selected()
+    scales = {}
+    if options.get("dock") and (options.get("reset_layout") or options.get("dock_scale_explicit")
+                                or options["dock_scale"] != "1.0"):
+        scales["dock_scale"] = options["dock_scale"]
+    if options.get("launcher") == "tahoe":
+        scales["launcher_scale"] = options["launcher_scale"]
+    apply_component_scales(scales)
+
+
 def configure_dock() -> None:
     from installer_choices import dock_visibility, dock_visibility_preference, selected
     choices = selected()
@@ -356,36 +438,51 @@ def repair_kept_dock_motion() -> None:
 def _install_dock_motion() -> None:
     script_id = DOCK_SCRIPT_ID
     _configure_dock_flush()
-    if install_tree(offline("kwin-scripts", script_id), DATA_HOME / "kwin/scripts" / script_id,
-                    "Dock follows screen"):
+    source = offline("kwin-scripts", script_id)
+    installed = DATA_HOME / "kwin/scripts" / script_id
+    entry = Path("contents/code/main.js")
+    replaced = (installed / entry).is_file() and (source / entry).is_file() and (
+        (installed / entry).read_bytes() != (source / entry).read_bytes())
+    if install_tree(source, installed, "Dock follows screen"):
         if not kw_write("--file", "kwinrc", "--group", "Plugins", "--key", script_id + "Enabled", "true"):
             fail(tr("Dock preset update failed"))
             return
+        if replaced:
+            qdbus_call("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", script_id)
         qdbus_call("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
 
 
-def verify_dock_glass() -> None:
-    """Set and verify opacity on the live PanelView after it has been created."""
+def verify_installed_dock() -> None:
+    verify_dock_glass(required=True)
+
+
+def verify_dock_glass(required: bool = False) -> None:
+    """Verify the managed Dock after Plasma has restored its PanelView."""
     from installer_choices import selected
     choices = selected()
     if not choices.get("dock", True):
         return
-    docks = ('panels().filter(p => p.screen >= 0 && p.screen < screenCount && '
-             'p.location === "bottom" && p.widgets().some(w => w.type === "org.kde.mac.tahoe.liquid.icontasks"))')
-    required = choices.get("reset_layout", False)
+    docks = ('panels().filter(p => p.widgets().some(w => '
+             'w.type === "org.kde.mac.tahoe.liquid.icontasks"))')
+    required = required or choices.get("reset_layout", False)
+    check = f'const docks = {docks};'
+    check += 'if (docks.length > 1) throw new Error("Multiple project Docks");'
+    if required:
+        check += 'if (!docks.length) throw new Error("Missing Dock");'
+    check += ('if (docks.some(p => p.screen < 0 || p.screen >= screenCount)) '
+              'throw new Error("Dock view pending");')
+    apply_modes = check + 'for (const p of docks) { p.floating = true; p.opacity = "translucent"; }'
+    verify = check + ('if (docks.some(p => !p.floating || p.opacity !== "translucent")) '
+                      'throw new Error("Dock view mode");')
     for attempt in range(4):
-        if evaluate_panel_transaction(f'for (const p of {docks}) p.opacity = "translucent";'):
-            check = f'const docks = {docks};'
-            if required:
-                check += 'if (!docks.length) throw new Error("Missing Dock");'
-            check += 'if (docks.some(p => p.opacity !== "translucent")) throw new Error("Dock opacity");'
-            if evaluate_panel_transaction(check):
+        if evaluate_panel_transaction(apply_modes):
+            if evaluate_panel_transaction(verify):
                 return
             # Plasma 6.7.4's scripting setter calls QWindow::setOpacity.
             # PanelView reads the real opacity mode from plasmashellrc when
             # its view is restored. Persist only existing project Dock IDs.
             if attempt == 3:
-                _restore_dock_view_mode(docks, check)
+                _restore_dock_view_mode(docks, verify)
                 return
         if attempt < 3:
             time.sleep(0.5)
@@ -403,18 +500,19 @@ def _restore_dock_view_mode(docks: str, check: str) -> None:
         ids = json.loads(result.stdout) if result.returncode == 0 else None
     except (OSError, subprocess.SubprocessError, ValueError):
         ids = None
-    if not isinstance(ids, list) or not ids or not all(type(i) is int and i > 0 for i in ids):
+    if not isinstance(ids, list) or len(ids) != 1 or type(ids[0]) is not int or ids[0] <= 0:
         fail(tr("Dock preset update failed"))
         return
-    for panel_id in ids:
+    panel_id = ids[0]
+    for key, value in (("floating", "1"), ("panelOpacity", "2")):
         if not kw_write("--file", "plasmashellrc", "--group", "PlasmaViews", "--group",
-                        f"Panel {panel_id}", "--key", "panelOpacity", "2"):
-            fail(f"Dock {panel_id}: plasmashellrc panelOpacity")
+                        f"Panel {panel_id}", "--key", key, value):
+            fail(f"Dock {panel_id}: plasmashellrc {key}")
             return
     restart_plasma()
-    require_docks = f'if ({docks}.length !== {len(ids)}) throw new Error("Missing Dock");'
-    if not evaluate_panel_transaction(require_docks + check):
-        fail(f"Dock {ids}: {tr('Dock preset update failed')} (panelOpacity)")
+    same_dock = f'if (!docks.some(p => p.id === {panel_id})) throw new Error("Missing Dock");'
+    if not evaluate_panel_transaction(check + same_dock):
+        fail(f"Dock {panel_id}: {tr('Dock preset update failed')}")
 
 
 def _dock_migration_script(choices=None) -> str:
@@ -430,7 +528,7 @@ def _dock_migration_script(choices=None) -> str:
             + DOCK_MIGRATION.read_text())
 
 
-def panel_repair_script(choices: dict) -> str:
+def panel_repair_script(choices: dict, *, bar_only: bool = False) -> str:
     """Compose the normal panel constructors with an additive, per-screen plan."""
     launcher = 'var userLauncherTypes = [];\n' if choices.get("launcher") == "keep" else ""
     return (offline("layouts/repair-panels.js").read_text()
@@ -438,7 +536,29 @@ def panel_repair_script(choices: dict) -> str:
             + "var mttkdeTopPanel = repairPlan.bars.length > 0;\nvar mttkdeDock = repairPlan.dock;\n"
             + launcher + LAYOUT_SCRIPT.read_text()
             + "\nif (repairPlan.dock) {\n" + _dock_migration_script(choices | {"dock": True})
-            + "\n}\n});")
+            + "\n}\n}, " + json.dumps(choices.get("panel", True)) + ", " + json.dumps(not bar_only) + ");")
+
+
+def set_top_bar() -> None:
+    """Apply an explicit bar change without replacing the Dock or other panels."""
+    from installer_choices import selected
+    choices = selected()
+    if choices["panel"]:
+        _ensure_panel_colorizer()
+        script = panel_repair_script(choices, bar_only=True)
+    else:
+        # Location alone is not ownership. Never delete a stock or third-party panel.
+        script = """
+        for (const bar of panels()) {
+            const types = bar.widgetIds.map(id => bar.widgetById(id).type);
+            const dock = types.some(type => ["org.kde.mac.tahoe.liquid.icontasks",
+                "org.kde.mac.tahoe.liquid.taskmanager", "org.kde.mac-tahoe-liquid-kde.trashcan"].includes(type));
+            if (!dock && types.includes("org.kde.mac.tahoe.liquid.globalmenu") &&
+                types.includes("org.kde.mac-tahoe-liquid-kde.controlcenter")) bar.remove();
+        }
+        """
+    if not evaluate_panel_transaction(script):
+        fail(tr("layout failed — set layout manually"))
 
 
 def migrate_status_controls() -> None:
@@ -644,8 +764,8 @@ def _layout_looks_installed() -> bool:
         text = appletsrc.read_text()
     except OSError:
         return False
-    from installer_choices import selected, use_user_launcher
-    choices = selected()
+    from installer_choices import use_user_launcher
+    choices = _layout_choices()
     needles = _CUSTOM_PANEL_NEEDLES
     if use_user_launcher():
         needles = tuple(needle for needle in needles if LAUNCHER_ID not in needle)
@@ -672,9 +792,7 @@ def _wake_sleeping_outputs() -> bool:
 
 
 def _wait_for_layout_install(timeout_seconds: float = 15.0) -> bool:
-    from installer_choices import selected
-
-    choices = selected()
+    choices = _layout_choices()
     # A saved containment can outlive its PanelView. During a slow restart
     # Plasma can also report screen -1 while restoring the desktop applets.
     checks = []
@@ -682,11 +800,12 @@ def _wait_for_layout_install(timeout_seconds: float = 15.0) -> bool:
         checks.append('for (let screen = 0; screen < screenCount; ++screen) '
                       'requirePanel(screen, "top", "org.kde.mac.tahoe.liquid.globalmenu");')
     if choices.get("dock", True):
-        checks.append('requirePanel(0, "bottom", "org.kde.mac.tahoe.liquid.icontasks");')
+        checks.append('requirePanel(null, "bottom", "org.kde.mac.tahoe.liquid.icontasks");')
     script = """
         if (!screenCount) throw Error("No screens");
         function requirePanel(screen, edge, plugin) {
-            if (!panels().some(p => p.screen === screen && p.location === edge &&
+            if (!panels().some(p => p.screen >= 0 && p.screen < screenCount &&
+                    (screen === null || p.screen === screen) && p.location === edge &&
                     p.widgets().some(w => w.type === plugin))) throw Error("Panel view pending");
         }
     """ + "\n".join(checks)
@@ -779,8 +898,12 @@ def finish_reset() -> None:
         const replacements = panels().filter(panel => !retired.includes(panel.id));
         function replaced(panel) {
             const types = panel.widgets().map(w => w.type);
-            if (!types.includes("org.kde.mac.tahoe.liquid.globalmenu") &&
-                    !types.includes("org.kde.mac.tahoe.liquid.icontasks")) return false;
+            if (types.includes("org.kde.mac.tahoe.liquid.icontasks")) {
+                // A retired Dock may have different widgets or a disconnected screen.
+                return replacements.filter(p => p.location === "bottom" &&
+                    p.widgets().some(w => w.type === "org.kde.mac.tahoe.liquid.icontasks")).length === 1;
+            }
+            if (!types.includes("org.kde.mac.tahoe.liquid.globalmenu")) return false;
             return replacements.some(p => p.location === panel.location && p.screen === panel.screen &&
                 JSON.stringify(p.widgets().map(w => w.type)) === JSON.stringify(types));
         }
@@ -809,8 +932,7 @@ def finish_reset() -> None:
 
 
 def install() -> None:
-    # A failed rebuild must leave is_installed() false so cli.py retries after
-    # Plasma restarts instead of trusting a marker from the previous run.
+    # A failed rebuild must not leave a success marker from the previous run.
     _clear_layout_marker()
     remember_installed_edition(HOME, DATA_HOME / "plasma/plasmoids" / LAUNCHER_ID)
     _ensure_panel_colorizer()

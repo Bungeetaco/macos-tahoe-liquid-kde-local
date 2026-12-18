@@ -85,11 +85,20 @@ changes. Use the delivery rules below for other requests.
 | Change | Delivery |
 | --- | --- |
 | Documentation or policy only | Commit and push the reviewed edits to `dev` and `main` in both editions. Leave versions, release pins and tags unchanged. |
-| Brief nonvisual fix | Deliver the paired release after the human accepts the fix for release. |
+| Nonvisual bug fix | Verify the fix and publish both editions on Recommended without waiting for a separate release request. |
 | Appearance, new photographs or a judgment call | Show the actual candidate with its reference where applicable. Obtain explicit approval of that result before merging, promoting or publishing. A material revision needs a new preview. |
 
 Release bug fixes on the recommended channel. Release new features on the
 experimental channel. Keep new features out of recommended bug-fix releases.
+
+Public update checks must remain anonymous. On rate limits, report the cause and
+retry time without using GitHub CLI logins, tokens or credential helpers.
+
+For every release, exercise the normal upgrade from the previous installed version
+in an isolated checkout. After publication, use the real channel to discover and
+apply the update and verify the resulting version and tagged commit for each edition.
+Record the starting version, outcome and limits. Reuse focused tests for unchanged
+behavior and rerun only checks needed for a changed path or an observed failure.
 
 For a release, record human-provided or existing CI evidence and its coverage
 limits in [release-evidence.json](release-evidence.json). Promote accepted
@@ -99,11 +108,7 @@ and the human's evidence for Tahoe's tag, commit, version and archive SHA-256
 before updating Golden Gate's pin. Respect failed prerequisites. Sync the
 working checkouts while preserving unrelated work.
 
-Keep approved desktop photographs in the README and installer photographs in
-[TESTING.md](TESTING.md). Use each edition’s defaults and original capture
-provenance. Include the first 12 SHA-256 hex characters in published screenshot
-filenames. Preserve unrelated photographs, manually maintained credits and
-license notices. Keep TESTING.md focused on the latest verified release.
+Publish the Iridescence Appearance cover, the edition’s color-changing Dock GIF and the approved Software Update screenshot in the README and its translations. Keep installer and VM captures in ignored build directories. Keep test results in TESTING.md and retain capture provenance, manually maintained credits and license notices. Use the first 12 SHA-256 hex characters in published screenshot filenames.
 
 ## Mistake dictionary
 

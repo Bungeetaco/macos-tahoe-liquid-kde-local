@@ -1,27 +1,27 @@
 {
-  "version": "0.103.0",
-  "gallery_commit": "6786b027c17c041e653c9d2905b0cc01010245b6",
-  "scope": "Recommended VM and documentation capture sources, linked-only gallery refresh, gallery CI and smooth installer walkthroughs in the localized READMEs.",
+  "version": "0.113.2",
+  "gallery_commit": "e203511a1595565ad48dfb4ff25886296608b3f9",
+  "scope": "v0.113.2 restores translated installer help for the current reset instructions and adds the optional terminal help and option error in all 15 catalogs.",
   "checks": [
     {
-      "command": "python3 -m pytest -q -p no:cacheprovider tests/test_vm_harness.py tests/test_vm_qualification.py tests/test_release_screenshots.py tests/test_release_evidence.py tests/test_localization.py tests/test_release_update.py",
+      "command": "Inspected v0.113.1 CI job 154652795668. All 15 previously failing test_every_python_message_has_a_complete_catalog cases passed in the corrected local suite.",
       "result": "passed"
     },
     {
-      "command": "python3 .github/scripts/check_gallery.py v0.102.1 HEAD",
+      "command": "Ran python3 -m pytest -q tests/test_multilanguage.py tests/test_localization.py tests/test_installer_ui.py with 270 passing cases and verified the component manifest.",
       "result": "passed"
     },
     {
-      "command": "./release-screenshots readme-photos",
+      "command": "Checked ./installer --help and the ./install --no-terminal --uninstall rejection for all 15 translations.",
       "result": "passed"
     },
     {
-      "command": "python3 src/scripts/component_manifest.py",
+      "command": "Used ./installer --check-update, --update and --check-update from v0.113.1 on Recommended with local release metadata. Verified the exact summary, clean 4e5ca0ddd993 checkout and saved channel.",
       "result": "passed"
     }
   ],
   "captures": [],
-  "approval": "The maintainer accepted the smooth installer GIFs and cleanup, and explicitly requested 0.103.0 as recommended for both editions.",
-  "coverage_limits": "Verified the recommended-source mount in a prepared Plasma neon VM, edition selection, gallery audit and localized documentation. Full desktop installation and rollback were not repeated on every distribution.",
-  "source_sha256": "8c4350b0f1bb8a61a804095f73b84130c013cc6f97273de8390bf8da5eb652b5"
+  "approval": "On 2026-12-17 the maintainer requested the dependency and desktop performance fixes from the v0.113.0 review. CI revealed a missing translated help key after the reset description changed. The repository directs nonvisual corrections to Recommended. There are no intended appearance changes.",
+  "coverage_limits": "The previous CI failure is recorded in TESTING.md. Focused validation covers all affected translations. No desktop or package logic changed after v0.113.1. Prepublication updates used a local fixture.",
+  "source_sha256": "783c6162579b85c975c4af9b715a93eab05c64e49536aa23ae20e164519f0498"
 }

@@ -26,7 +26,7 @@ def test_active_window_falls_back_to_the_process_exported_menu(repo):
     assert "TaskManager::AbstractTasksModel::AppPid" in branch
     assert "exportedMenuForPid(pid)" in branch
     # The window's own appmenu still wins: the fallback runs before the update.
-    assert body.index(fallback) < body.index("updateApplicationMenu(serviceName, objectPath)")
+    assert body.index(fallback) < body.index("updateApplicationMenu(serviceName, objectPath, localFallback)")
 
 
 def test_exported_menu_lookup_requires_a_numbered_menu_node(repo):

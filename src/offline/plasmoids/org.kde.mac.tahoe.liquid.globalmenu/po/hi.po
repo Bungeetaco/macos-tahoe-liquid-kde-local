@@ -19,6 +19,9 @@ msgstr[1] "%1 अपडेट"
 msgid "&Copy"
 msgstr "&कॉपी करें"
 
+msgid "&Desktop"
+msgstr "&डेस्कटॉप"
+
 msgid "&Edit"
 msgstr "&संपादन"
 
@@ -43,9 +46,6 @@ msgstr "&पूर्ववत करें"
 msgid "&View"
 msgstr "&दृश्य"
 
-msgid "1 update"
-msgstr "1 अपडेट"
-
 msgid "About %1"
 msgstr "%1 के बारे में (A)"
 
@@ -57,6 +57,9 @@ msgstr "इस कंप्यूटर के बारे मेंः"
 
 msgid "About window:"
 msgstr "खिड़की के बारे मेंः"
+
+msgid "Adapt to wallpaper"
+msgstr "वॉलपेपर के अनुसार"
 
 msgid "App Store:"
 msgstr "ऐप स्टोर:"
@@ -81,6 +84,9 @@ msgstr "विन्यास"
 
 msgid "Automatic"
 msgstr "स्वचालित"
+
+msgid "Black"
+msgstr "काला"
 
 msgid "Bottom"
 msgstr "निचला"
@@ -159,6 +165,9 @@ msgstr "भरें"
 
 msgid "Finder"
 msgstr "Finder"
+
+msgid "Follow theme"
+msgstr "थीम के अनुसार"
 
 msgid "Force Quit:"
 msgstr "बल छोड़नाः"
@@ -328,6 +337,9 @@ msgstr "सिस्टम सेटिंग्स…"
 msgid "System menu"
 msgstr "सिस्टम मेनू"
 
+msgid "Text Color"
+msgstr "पाठ का रंग"
+
 msgid "Top"
 msgstr "ऊपरी"
 
@@ -360,6 +372,9 @@ msgstr "सिस्टम सेटिंग्स देखें"
 
 msgid "Water"
 msgstr "पानी"
+
+msgid "White"
+msgstr "सफ़ेद"
 
 msgid "Window"
 msgstr "विंडो"

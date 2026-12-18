@@ -53,6 +53,67 @@ PlasmoidItem {
     readonly property bool shouldShrinkToZero: tasksModel.count === 0
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property bool iconsOnly: Plasmoid.pluginName === "org.kde.mac.tahoe.liquid.icontasks"
+    // Map the 100..150% Dock magnification setting linearly onto 1.00..1.70x
+    // (gain * 1.4) so 150% matches full macOS Dock prominence across all 5
+    // wave icons (center 1.70x, +-1 1.41x, +-2 1.18x) while 100% stays 1.00x.
+    readonly property real configuredDockWaveScale: 1.0 + Math.max(
+        0.0, Math.min(0.5, Number(Plasmoid.configuration.dockMagnification) / 100.0 - 1.0)) * 1.4
+
+    function syncDockWaveScale(): void {
+        if (tasks.iconsOnly && !tasks.vertical && tasks.Window.window) {
+            NativeLauncher.DockWaveController.setWindowMaxScale(
+                tasks.Window.window, tasks.parabolicMagnificationEnabled && !tasks.dragSource
+                    ? tasks.configuredDockWaveScale : 1.0);
+        }
+    }
+    onConfiguredDockWaveScaleChanged: syncDockWaveScale()
+    onIconsOnlyChanged: syncDockWaveScale()
+    onVerticalChanged: syncDockWaveScale()
+    Window.onWindowChanged: syncDockWaveScale()
+
+    // The shell animates the frame, mask and margins from floatingnessTarget.
+    // Its touchingWindow signal must still reach PanelView for Dodge Windows.
+    readonly property Item dockPanelBackground: {
+        if (Plasmoid.location !== PlasmaCore.Types.BottomEdge)
+            return null;
+        for (let item = tasks.parent; item; item = item.parent) {
+            if ("floating" in item && "floatingnessTarget" in item)
+                return item;
+        }
+        return null;
+    }
+    function keepDockFloating(): void {
+        const panel = dockPanelBackground;
+        if (panel?.floating && panel.floatingnessTarget !== 1)
+            panel.floatingnessTarget = 1;
+    }
+    onDockPanelBackgroundChanged: keepDockFloating()
+    Connections {
+        target: tasks.dockPanelBackground
+        function onFloatingChanged() { tasks.keepDockFloating(); }
+        function onFloatingnessTargetChanged() { tasks.keepDockFloating(); }
+    }
+
+    // Plasma disables the screen-edge border on attached panels. Use the
+    // complete theme frame for the bottom Dock, including its glass mask.
+    Instantiator {
+        model: tasks.dockPanelBackground?.children.filter(item =>
+            item instanceof KSvg.FrameSvgItem && item.imagePath.endsWith("panel-background")) ?? []
+        delegate: Binding {
+            required property var modelData
+            target: modelData
+            property: "enabledBorders"
+            value: KSvg.FrameSvg.AllBorders
+            when: tasks.dockPanelBackground?.floating === false
+        }
+    }
+
+    Loader {
+        active: Qt.platform.pluginName === "wayland" && tasks.dockPanelBackground?.floating === true
+            && tasks.Window.window?.visibilityMode === 0 // Plasma's Always Visible mode
+        source: active ? "DockWorkArea.qml" : ""
+        onLoaded: item.panelBackground = Qt.binding(() => tasks.dockPanelBackground)
+    }
 
     readonly property string appsPin: "applications:org.kde.mac-tahoe-liquid-kde.apps.desktop"
     readonly property bool hasAppsPin: iconsOnly && (Plasmoid.configuration.appsPinInitialized || Plasmoid.configuration.launchers.indexOf(appsPin) >= 0)
@@ -70,6 +131,94 @@ PlasmoidItem {
     readonly property Component pulseAudioComponent: Qt.createComponent("PulseAudio.qml")
 
     property alias taskList: taskList
+
+    // Keep the wave inside the single horizontal Icons-Only Dock row. The
+    // regular task manager and multi-row layouts retain their existing hover.
+    readonly property bool parabolicMagnificationEnabled: iconsOnly && !vertical
+        && taskList && taskList.rows === 1
+    onParabolicMagnificationEnabledChanged: {
+        syncDockWaveScale();
+        if (!parabolicMagnificationEnabled) {
+            resetDockHover();
+        }
+    }
+    property real continuousHoverPosition: -1.0
+    property real dockHoverProgress: 0.0
+
+    Behavior on dockHoverProgress {
+        SmoothedAnimation {
+            velocity: 8.0
+        }
+    }
+
+    Behavior on continuousHoverPosition {
+        id: positionBehavior
+        enabled: positionBehavior.targetValue >= -0.5 && continuousHoverPosition >= -0.5
+        SmoothedAnimation {
+            velocity: 18.0
+        }
+    }
+
+    onDockHoverProgressChanged: {
+        if (dockHoverProgress <= 0.0) {
+            continuousHoverPosition = -1.0;
+        }
+    }
+
+    function magnificationFactorForIndex(index: int): real {
+        if (!parabolicMagnificationEnabled || dockHoverProgress <= 0.0
+                || !isFinite(index) || index < 0 || !isFinite(continuousHoverPosition)
+                || continuousHoverPosition < -0.5) {
+            return 0.0;
+        }
+
+        const distance = Math.abs(index - continuousHoverPosition);
+        const maxReach = 2.5; // Two neighboring icons with a smooth zero tail.
+        if (!isFinite(distance) || distance >= maxReach) {
+            return 0.0;
+        }
+
+        const u = distance / maxReach;
+        const linearFalloff = 1.0 - u;
+        const smoothTail = 0.5 * (1.0 + Math.cos(Math.PI * u));
+        // Parabolic falloff adapted on 2026-12-11 from Matt Anis' GPL-2.0-or-later
+        // macOS Dock plasmoid: https://github.com/Matt-Anis/plasma-macos-dock
+        const waveFactor = (0.6 * linearFalloff + 0.4 * smoothTail) * linearFalloff;
+        return Math.max(0.0, Math.min(1.0, dockHoverProgress * waveFactor));
+    }
+
+    // Read the untransformed row so lifting an icon cannot move its hover
+    // target out from under the pointer. The signed span also covers RTL.
+    function updateDockHover(x: real): void {
+        const lastIndex = taskRepeater.count - 1;
+        const first = taskRepeater.itemAt(0);
+        const last = taskRepeater.itemAt(lastIndex);
+        if (!parabolicMagnificationEnabled || dragSource || !first || !last || !isFinite(x)) {
+            return;
+        }
+        const start = first.x + first.width / 2;
+        const span = last.x + last.width / 2 - start;
+        const position = span ? (x - start) * lastIndex / span : 0;
+        continuousHoverPosition = Math.max(-0.5, Math.min(lastIndex + 0.5, position));
+        dockHoverProgress = 1.0;
+    }
+
+    property Item dockHoverOwner: null
+
+    function resetDockHover(): void {
+        dockHoverOwner = null;
+        dockHoverProgress = 0.0;
+    }
+
+    Connections {
+        target: tasks.tasksModel
+        ignoreUnknownSignals: true
+        function onRowsMoved(): void { tasks.resetDockHover(); }
+        function onRowsInserted(): void { tasks.resetDockHover(); }
+        function onRowsRemoved(): void { tasks.resetDockHover(); }
+        function onLayoutChanged(): void { tasks.resetDockHover(); }
+        function onModelReset(): void { tasks.resetDockHover(); }
+    }
 
     readonly property NativeLauncher.IconThemeWatcher iconThemeWatcher: NativeLauncher.IconThemeWatcher {}
 
@@ -144,8 +293,11 @@ PlasmoidItem {
     signal requestLayout
 
     onDragSourceChanged: {
+        syncDockWaveScale();
         if (dragSource === null) {
             tasksModel.syncLaunchers();
+        } else {
+            resetDockHover();
         }
     }
 
@@ -493,6 +645,7 @@ PlasmoidItem {
                 }
 
                 count: tasksModel.count
+                onCountChanged: tasks.resetDockHover()
 
                 readonly property real widthOccupation: taskRepeater.count / columns
                 readonly property real heightOccupation: taskRepeater.count / rows
@@ -619,6 +772,7 @@ PlasmoidItem {
     Component.onCompleted: {
         TaskTools.taskManagerInstanceCount += 1;
         requestLayout.connect(iconGeometryTimer.restart);
+        syncDockWaveScale();
     }
 
     Component.onDestruction: {

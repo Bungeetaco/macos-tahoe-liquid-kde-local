@@ -44,6 +44,72 @@ preference. Home Manager records its last declared default separately: changing
 that declaration applies the new choice, while a login with the same declaration
 preserves a later manual choice. Failed application remains retryable.
 
+## When Plasma freezes or keeps restarting
+
+After the first event, open **crash_logs → plasma-events.log** on your desktop.
+The shortcut points to a private folder and uses the desktop location in
+`user-dirs.dirs`. An existing `crash_logs` entry is left alone. If the desktop
+is disabled or unavailable, the same log remains accessible below.
+
+Open **System Settings → General → Report a bug** to review the local events.
+If the desktop is unavailable, sign in as the affected user on a text console
+and run `~/.local/bin/mac-tahoe-theme-switch logs`. Home Manager users can run
+`mac-tahoe-theme-switch logs`. The command works without a running shell.
+
+The file is `$XDG_STATE_HOME/mac-tahoe-liquid-kde/crash_logs/plasma-events.log`,
+normally `~/.local/state/mac-tahoe-liquid-kde/crash_logs/plasma-events.log`.
+It keeps at most 4 KiB
+in one owner-only file. Entries include UTC time, session type, observed shell
+changes and, when available, service status, restart count and exit code.
+The installer removes the log and its shortcut when uninstalling the switcher.
+If you store other files there, it leaves the folder and shortcut in place. Nothing is
+sent automatically. You can edit the report before copying it.
+
+A shell change can also be a normal restart. For more detail on systemd,
+including on older releases, check the last 80 entries for the shell with
+`journalctl --user -b -u plasma-plasmashell.service -n 80 --no-pager`.
+Use `-b -1` for the previous boot if available. Review private information
+before sharing any journal output.
+
+The follower checks file metadata twice a second and reopens the settings
+on changes, after an interruption and once a minute as a fallback. It checks
+the shell's D-Bus owner every nine seconds when healthy and every three
+seconds between probes while waiting for a response. When the
+shell is missing, it pauses appearance changes, records the absence after
+30 seconds and leaves startup to the session manager. It waits 10 seconds
+after a replacement and 60 seconds after repeated changes within a minute.
+
+For a running shell the follower checks the UI using its unique D-Bus name.
+It pauses appearance changes on a timeout. Recovery needs a full minute of
+consecutive UI timeouts from the same shell while KWin's main loop responds.
+A bus error, delayed probe, long observation gap or unresponsive compositor
+resets the count. When Linux pressure metrics are available, the same applies
+if the ten-second share of time with stalled tasks reaches 2% for memory,
+5% for I/O or 20% for CPU. After a UI timeout the follower also defers
+recovery if a GPU reports at least 90% utilization through DRM or
+`nvidia-smi`, or the NVIDIA query times out. Healthy sessions make no
+GPU queries. Without these counters the pressure and KWin checks still apply.
+The follower verifies the owner, user and process before
+requesting a managed restart. On OpenRC and dinit it uses Plasma's native
+`--replace` option. It never sends a kill signal or falls back to a second
+launch if the service manager refuses the request.
+
+To disable automatic restarts while keeping appearance synchronization and
+diagnostics, create an empty file named
+`$XDG_CONFIG_HOME/mac-tahoe-liquid-kde/disable-plasma-recovery` (by default
+`~/.config/mac-tahoe-liquid-kde/disable-plasma-recovery`). Remove it to
+allow recovery again. The monitor checks this file on each timeout.
+
+**Recovery stays paused until the same shell answers for five continuous
+minutes.** A timeout, failed probe, shell replacement or observation gap
+restarts that interval. Time spent frozen does not count. A one-byte marker
+in the watcher's session lock survives a watcher restart, including after
+a refused or uncertain restart request.
+
+Each event type is recorded once per incident, at most once every five
+minutes per follower. Three failed synchronizations suspend retries of that
+same pending setting. A new selection or the next scheduled run can retry.
+
 ## Qualification scope
 
 The change affects the shared Python switcher, its installer lifecycle, scheduler

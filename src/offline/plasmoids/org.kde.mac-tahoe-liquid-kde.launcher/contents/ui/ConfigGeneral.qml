@@ -9,7 +9,6 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Dialogs
 
-import org.kde.plasma.components 3.0 as PlasmaComponents
 import org.kde.plasma.core as PlasmaCore
 import org.kde.draganddrop 2.0 as DragDrop
 import org.kde.kirigami 2.3 as Kirigami
@@ -105,7 +104,7 @@ KCM.SimpleKCM {
           id: iconDialog
 
           function setCustomButtonImage(image) {
-              configGeneral.cfg_customButtonImage = image || configGeneral.cfg_icon || "start-here-kde-symbolic"
+              configGeneral.cfg_customButtonImage = image || configGeneral.cfg_icon || "view-app-grid"
               configGeneral.cfg_useCustomButtonImage = true;
           }
 
@@ -124,7 +123,8 @@ KCM.SimpleKCM {
               anchors.centerIn: parent
               width: Kirigami.Units.iconSizes.large
               height: width
-              source: configGeneral.cfg_useCustomButtonImage ? configGeneral.cfg_customButtonImage : configGeneral.cfg_icon
+              source: NativeLauncher.LauncherApplications.appsButtonIcon(configGeneral.cfg_icon,
+                  configGeneral.cfg_useCustomButtonImage ? configGeneral.cfg_customButtonImage : "")
           }
       }
 
@@ -145,7 +145,7 @@ KCM.SimpleKCM {
               text: i18nc("@item:inmenu Reset icon to default", "Clear Icon")
               icon.name: "edit-clear"
               onClicked: {
-                  configGeneral.cfg_icon = "start-here-kde-symbolic"
+                  configGeneral.cfg_icon = "view-app-grid"
                   configGeneral.cfg_useCustomButtonImage = false
               }
           }
@@ -193,7 +193,9 @@ KCM.SimpleKCM {
       value: 0
       to: 100
       stepSize: 1
-      PlasmaComponents.ToolTip {
+      LauncherToolTip {
+          anchor: screenOffset
+          visible: screenOffset.visible && (screenOffset.hovered || screenOffset.pressed)
           text: screenOffset.value
       }
     }
@@ -205,7 +207,9 @@ KCM.SimpleKCM {
       value: 0
       to: 100
       stepSize: 1
-      PlasmaComponents.ToolTip {
+      LauncherToolTip {
+          anchor: panelOffset
+          visible: panelOffset.visible && (panelOffset.hovered || panelOffset.pressed)
           text: panelOffset.value
       }
     }

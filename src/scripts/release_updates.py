@@ -84,7 +84,10 @@ def installed_status():
     selected = channel()
     launcher = update_launcher()
     result = subprocess.run([sys.executable, str(launcher), "--check-update"], env=update_env(),
-                            check=True, capture_output=True, text=True, timeout=90)
+                            capture_output=True, text=True, timeout=90)
+    if result.returncode:
+        reason = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+        raise ValueError(f"Local update launcher: {reason}")
     status = json.loads(result.stdout)
     record = _installed_source_record().with_name("installed-version")
     try:
@@ -93,10 +96,19 @@ def installed_status():
         current = status["current"]
     status["current"] = current
     status["available"] = bool(status["latest"] and parse_semver(status["latest"]) > parse_semver(current))
+    versions = status.pop("versions", [status["latest"]])
+    summaries = status.pop("summaries", {})
+    missing = sorted((tag for tag in set(versions) if parse_semver(tag) > parse_semver(current)),
+                     key=parse_semver, reverse=True) if status["available"] else []
+    status["update_count"] = len(missing)
+    status["missing_releases"] = [
+        {"version": tag, "summary": summaries.get(tag, status.get("description", "") if tag == status["latest"] else "")}
+        for tag in missing
+    ]
     if (status.get("reachable") or status.get("managed_externally")) and channel() == selected:
         badge = record.with_name("menu-update-" + selected)
         if status["available"]:
-            atomic_write(badge, (str(REPO_ROOT.resolve()) + "\n" + current + "\n").encode())
+            atomic_write(badge, (f"{REPO_ROOT.resolve()}\n{current}\n{status['update_count']}\n").encode())
         else:
             badge.unlink(missing_ok=True)
             if selected == "experimental":
@@ -144,6 +156,10 @@ if __name__ == "__main__":
         timer.timeout.connect(check)
         timer.start(12 * 60 * 60 * 1000)
         QTimer.singleShot(15000, check)
+        # A KWin upgrade takes effect at login, when it rejects older effect builds.
+        compat = QProcess()
+        QTimer.singleShot(15000, lambda: compat.start(
+            sys.executable, [str(Path(__file__).with_name("kwin_plugin_compat.py")), "--notify"]))
         sys.exit(app.exec())
     elif sys.argv[1:] == ["--notify"]:
         notify_updates()

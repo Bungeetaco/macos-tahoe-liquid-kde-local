@@ -7,49 +7,923 @@
   A REWRITE BASED ON THIS IMPLEMENTATION STILL DRAWS ON TAHOE. CREDIT THE SOURCE.
 -->
 
+## Installer help checks for v0.113.2
 
-**v0.103.0** includes the approved Golden Gate Settings demo captured from v0.102.0 on KDE neon Wayland. [Demo capture record](src/screenshots/previews/golden-gate-iridescence-appearance-provenance-14f94fce526e.json) · [Release evidence](release-evidence.json).
+On 2026-12-17, [Tahoe CI job 154652795668](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50152266611/job/154652795668)
+reported 15 failures on v0.113.1. The installer help changed its description
+of the default feature set, leaving the catalog keys out of date in every
+translation. The fix updates those keys, the translated reset instructions
+and the two messages for the optional terminal.
 
-The photographs below retain their original capture provenance. [Installer photo evidence](src/screenshots/previews/wizard-tahoe-provenance-531f633f4ff6.json).
+All 270 cases in test_multilanguage.py, test_localization.py and
+test_installer_ui.py passed locally, including all 15 failures from CI.
+For each language the public installer help showed the translated option
+and the install launcher rejected an incompatible terminal and uninstall
+combination with the localized message. The component manifest passed.
 
-## Settings
+An isolated Recommended v0.113.1 checkout used the normal installer check,
+update and recheck with local release metadata. It reached `4e5ca0ddd993`,
+kept its channel and reported v0.113.2 with a clean tree and no further
+offer. Only 15 catalog files changed under src. The v0.113.1 performance
+and desktop measurements below cover the identical implementation.
 
-<table>
-<tr><th>Page</th><th>Light and dark</th></tr>
-<tr><th>General</th><td><a href="src/screenshots/previews/tahoe-settings-light-general-4028e4442ac0.webp"><img src="src/screenshots/previews/tahoe-settings-light-general-4028e4442ac0.webp" width="320" alt="General · light"></a> <a href="src/screenshots/previews/tahoe-settings-dark-general-a35e177bce5f.webp"><img src="src/screenshots/previews/tahoe-settings-dark-general-a35e177bce5f.webp" width="320" alt="General · dark"></a></td></tr>
-<tr><th>Appearance</th><td><a href="src/screenshots/previews/tahoe-settings-light-theme-10a796263a71.webp"><img src="src/screenshots/previews/tahoe-settings-light-theme-10a796263a71.webp" width="320" alt="Appearance · light"></a> <a href="src/screenshots/previews/tahoe-settings-dark-theme-5f7a3dab0711.webp"><img src="src/screenshots/previews/tahoe-settings-dark-theme-5f7a3dab0711.webp" width="320" alt="Appearance · dark"></a></td></tr>
-<tr><th>Spotlight</th><td><a href="src/screenshots/previews/tahoe-settings-light-spotlight-c2f69da2eb1f.webp"><img src="src/screenshots/previews/tahoe-settings-light-spotlight-c2f69da2eb1f.webp" width="320" alt="Spotlight · light"></a> <a href="src/screenshots/previews/tahoe-settings-dark-spotlight-4022d6169ed8.webp"><img src="src/screenshots/previews/tahoe-settings-dark-spotlight-4022d6169ed8.webp" width="320" alt="Spotlight · dark"></a></td></tr>
-<tr><th>Sound</th><td><a href="src/screenshots/previews/tahoe-settings-light-volume-1fb54017d9ec.webp"><img src="src/screenshots/previews/tahoe-settings-light-volume-1fb54017d9ec.webp" width="320" alt="Sound · light"></a> <a href="src/screenshots/previews/tahoe-settings-dark-volume-2e2261430bbf.webp"><img src="src/screenshots/previews/tahoe-settings-dark-volume-2e2261430bbf.webp" width="320" alt="Sound · dark"></a></td></tr>
-</table>
+## Published recommended v0.113.1 update
 
-[Settings and system menu photo evidence](src/screenshots/previews/tahoe-settings-provenance-d5a1e7658088.json).
+On 2026-12-17, [workflow 50152266607](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50152266607)
+published [v0.113.1](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.113.1)
+on Recommended. In two isolated checkouts, one starting at Recommended
+v0.112.1 and one at Experimental v0.113.0, `./installer --check-update`
+queried GitHub anonymously and offered the expected version and summary.
+Running `./installer --update` reached the tagged commit `b42e5985795a`
+with VERSION 0.113.1 and a clean tree in both cases. Each installer kept
+its original channel and offered no further update.
+This check covered a source upgrade. Desktop coverage is recorded below.
 
-## Installation steps
+## Dependency and desktop checks for v0.113.1
 
-![Current eight-page installer walkthrough](src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif)
+On 2026-12-17, 571 installer, package, component and update tests, 233 wizard,
+localization, static and theme switch tests, and four native Dock and Spotlight
+tests passed. Both public launchers opened the wizard offscreen with each
+terminal flag. The wizard defaults and backend plan agreed. Tests covered the
+previously managed Kitty profile, explicit opt-out, removal and restoration.
+[CI run 50134309119](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50134309119)
+covers the v0.113.0 baseline.
 
-### Earlier installer captures
+### Installed package checks
 
-The Welcome page uses the [current edition emblem](README.md).
+Each comparison retained the same package plan, including Kitty. Timings
+are median wall times for five runs after warm-up, alternating order.
+Both methods returned the same missing packages on each machine.
 
-<table>
-<tr><th>Step</th><th>Light</th><th>Dark</th></tr>
-<tr><th>Appearance</th><td><a href="src/screenshots/previews/wizard-tahoe-light-appearance-8f7633f43ea0.webp"><img src="src/screenshots/previews/wizard-tahoe-light-appearance-8f7633f43ea0.webp" width="480" alt="Appearance, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-appearance-e2feef6a12e6.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-appearance-e2feef6a12e6.webp" width="480" alt="Appearance, dark"></a></td></tr>
-<tr><th>Icons</th><td><a href="src/screenshots/previews/wizard-tahoe-light-icons-45d8dcfdc33e.webp"><img src="src/screenshots/previews/wizard-tahoe-light-icons-45d8dcfdc33e.webp" width="480" alt="Icons, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-icons-32091ec6eabf.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-icons-32091ec6eabf.webp" width="480" alt="Icons, dark"></a></td></tr>
-<tr><th>Wallpaper</th><td><a href="src/screenshots/previews/wizard-tahoe-light-wallpaper-a27c9231db35.webp"><img src="src/screenshots/previews/wizard-tahoe-light-wallpaper-a27c9231db35.webp" width="480" alt="Wallpaper, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-wallpaper-13de25dca930.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-wallpaper-13de25dca930.webp" width="480" alt="Wallpaper, dark"></a></td></tr>
-<tr><th>Launcher</th><td><a href="src/screenshots/previews/wizard-tahoe-light-launcher-97eeaa9f00ad.webp"><img src="src/screenshots/previews/wizard-tahoe-light-launcher-97eeaa9f00ad.webp" width="480" alt="Launcher, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-launcher-3a8d789c5c63.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-launcher-3a8d789c5c63.webp" width="480" alt="Launcher, dark"></a></td></tr>
-<tr><th>Layout</th><td><a href="src/screenshots/previews/wizard-tahoe-light-layout-3788da3975ce.webp"><img src="src/screenshots/previews/wizard-tahoe-light-layout-3788da3975ce.webp" width="480" alt="Layout, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-layout-922c9712d3e4.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-layout-922c9712d3e4.webp" width="480" alt="Layout, dark"></a></td></tr>
-<tr><th>Effects</th><td><a href="src/screenshots/previews/wizard-tahoe-light-effects-ca40b6365384.webp"><img src="src/screenshots/previews/wizard-tahoe-light-effects-ca40b6365384.webp" width="480" alt="Effects, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-effects-6e17f48055c9.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-effects-6e17f48055c9.webp" width="480" alt="Effects, dark"></a></td></tr>
-<tr><th>Window controls</th><td><a href="src/screenshots/previews/wizard-tahoe-light-window_controls-9e49b1b39c69.webp"><img src="src/screenshots/previews/wizard-tahoe-light-window_controls-9e49b1b39c69.webp" width="480" alt="Window controls, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-window_controls-ef172192d738.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-window_controls-ef172192d738.webp" width="480" alt="Window controls, dark"></a></td></tr>
-<tr><th>Button position</th><td><a href="src/screenshots/previews/wizard-tahoe-light-button_position-4f77cace76c6.webp"><img src="src/screenshots/previews/wizard-tahoe-light-button_position-4f77cace76c6.webp" width="480" alt="Button position, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-button_position-550fd397e4c3.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-button_position-550fd397e4c3.webp" width="480" alt="Button position, dark"></a></td></tr>
-<tr><th>Shadows</th><td><a href="src/screenshots/previews/wizard-tahoe-light-shadows-73e234fafed9.webp"><img src="src/screenshots/previews/wizard-tahoe-light-shadows-73e234fafed9.webp" width="480" alt="Shadows, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-shadows-192646014fe8.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-shadows-192646014fe8.webp" width="480" alt="Shadows, dark"></a></td></tr>
-<tr><th>Fonts</th><td><a href="src/screenshots/previews/wizard-tahoe-light-fonts-60b88c7becec.webp"><img src="src/screenshots/previews/wizard-tahoe-light-fonts-60b88c7becec.webp" width="480" alt="Fonts, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-fonts-a3f7e33adab7.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-fonts-a3f7e33adab7.webp" width="480" alt="Fonts, dark"></a></td></tr>
-<tr><th>Firefox</th><td><a href="src/screenshots/previews/wizard-tahoe-light-firefox-cd8766e9326b.webp"><img src="src/screenshots/previews/wizard-tahoe-light-firefox-cd8766e9326b.webp" width="480" alt="Firefox, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-firefox-087fc1c84f07.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-firefox-087fc1c84f07.webp" width="480" alt="Firefox, dark"></a></td></tr>
-<tr><th>Files</th><td><a href="src/screenshots/previews/wizard-tahoe-light-files-455eee81ce7a.webp"><img src="src/screenshots/previews/wizard-tahoe-light-files-455eee81ce7a.webp" width="480" alt="Files, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-files-4c0b7f7efd4a.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-files-4c0b7f7efd4a.webp" width="480" alt="Files, dark"></a></td></tr>
-<tr><th>Glass style</th><td><a href="src/screenshots/previews/wizard-tahoe-light-glass_style-6e7be9a149d6.webp"><img src="src/screenshots/previews/wizard-tahoe-light-glass_style-6e7be9a149d6.webp" width="480" alt="Glass style, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-glass_style-b4732c8176c2.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-glass_style-b4732c8176c2.webp" width="480" alt="Glass style, dark"></a></td></tr>
-<tr><th>Boot</th><td><a href="src/screenshots/previews/wizard-tahoe-light-boot-5540beb3d855.webp"><img src="src/screenshots/previews/wizard-tahoe-light-boot-5540beb3d855.webp" width="480" alt="Boot, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-boot-5c457d0f0a63.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-boot-5c457d0f0a63.webp" width="480" alt="Boot, dark"></a></td></tr>
-<tr><th>Oled</th><td><a href="src/screenshots/previews/wizard-tahoe-light-oled-d6b948edca37.webp"><img src="src/screenshots/previews/wizard-tahoe-light-oled-d6b948edca37.webp" width="480" alt="Oled, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-oled-b37faebb2574.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-oled-b37faebb2574.webp" width="480" alt="Oled, dark"></a></td></tr>
-<tr><th>Summary</th><td><a href="src/screenshots/previews/wizard-tahoe-light-summary-b3c64449efd7.webp"><img src="src/screenshots/previews/wizard-tahoe-light-summary-b3c64449efd7.webp" width="480" alt="Summary, light"></a></td><td><a href="src/screenshots/previews/wizard-tahoe-dark-summary-fa0fd90df287.webp"><img src="src/screenshots/previews/wizard-tahoe-dark-summary-fa0fd90df287.webp" width="480" alt="Summary, dark"></a></td></tr>
-</table>
+| System | Packages | Calls before → after | Milliseconds before → after |
+| --- | ---: | ---: | ---: |
+| CachyOS | 61 | 61 → 1 | 1,722.5 → 28.5 |
+| KDE neon 24.04 | 74 | 148 → 2 | 885.0 → 12.7 |
 
-Window buttons, captured in a disposable VM: [Light wizard](src/screenshots/previews/button-position-tahoe-light-wizard-9af66fd52939.webp) · [Light comparison](src/screenshots/previews/button-position-tahoe-light-comparison-f3ceb4999d5f.png) · [Dark wizard](src/screenshots/previews/button-position-tahoe-dark-wizard-281c04c32309.webp) · [Dark comparison](src/screenshots/previews/button-position-tahoe-dark-comparison-4b56fedd6db6.png) · [Provenance](src/screenshots/previews/button-position-tahoe-provenance-4002854e5c29.json)
+A fresh default plan omitted Kitty and Hack on both systems. On neon the APT
+simulation dropped from seven new packages to four with zero removals.
+No packages were installed. Tests also exercised multiarch status, unpacked
+packages, a missing architecture on a never-installed package, query failures,
+RPM providers, cancellation and the fresh check after a transaction.
+
+### Desktop activity
+
+The disposable KDE neon guest ran Plasma 6.8.1, Qt 6.11.1, six virtual CPUs
+and 8 GiB RAM. The host used Qt 6.11.2. All workloads used synthetic data.
+
+- In a folder with 20,000 files the closed Downloads model stayed unloaded.
+  Across 15 additions of excluded files, median process CPU per observation
+  went from 81.2 to 0.07 ms on CachyOS and 135.0 to 0.10 ms on neon. The
+  earlier v0.113.0 review timed model updates. The closed control included
+  250 ms of event-loop waiting. Opening loaded seven entries. Completion,
+  drag freezing, releasing after dismissal and rapid reopen all passed.
+- On three runs two views of the shared Trash count agreed after startup,
+  adding hidden and newline names through gio, restoring a file, emptying
+  and recreating the directory. A trace spanning the actions and 10.5 idle
+  seconds showed no ls or wc processes. The baseline started four shell
+  pipelines in about ten seconds including startup.
+- On a private bus, 11 pin toggles with a 40-item history made 12 list calls
+  including initial load, down from 23. With 256 KiB per text item the median
+  time to the updated model fell from 83.13 to 62.38 ms on CachyOS. At
+  64 KiB it fell from 24.52 to 19.24 ms.
+- With the staged City III visibility binding, a Qt Quick harness counted
+  188, zero and 187 sweep events across three consecutive three-second
+  intervals with the face visible, hidden and visible again. The hidden
+  v0.113.0 model had produced 188 events in three seconds.
+
+The guest shut down cleanly after about eight minutes and removed its overlay.
+The checks cover model activity and installer behavior. External Trash volumes,
+a full desktop installation, GPU timing, whole-desktop FPS and a live 3D
+render were outside this follow-up.
+
+### Upgrade rehearsal
+
+Isolated checkouts of Recommended v0.112.1 and Experimental v0.113.0 used
+local release metadata and the normal installer check, update and recheck.
+Both reached candidate `3411dc6e9665`, preserved the selected channel and
+reported a clean v0.113.1 checkout with no further offer.
+
+## Published experimental v0.113.0 update
+
+On 2026-12-17, [workflow 50134309476](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50134309476)
+published [v0.113.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.113.0)
+on Experimental. Recommended stayed on v0.112.1. In an isolated, clean
+v0.112.1 checkout, `./installer --check-update` queried GitHub anonymously
+and offered the expected version and summary. Running `./installer --update`
+reached the tagged commit `bc15668572c7` with VERSION 0.113.0 and a clean
+tree. The installer kept Experimental and offered no further update.
+This check covered a source upgrade. Desktop coverage is recorded below.
+
+## Experimental v0.113.0 performance and recovery checks
+
+On 2026-12-17 the maintainer identified 3D rendering as a possible
+contributor to [#226](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/226).
+The reporter described restarts with high load and swap use on Debian
+testing, Wayland and NVIDIA. [#227](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/227)
+reported lag, memory pressure and battery drain.
+
+A disposable KDE neon guest ran Plasma 6.8.1 on Wayland, Qt 6.11.1,
+six vCPUs, 8 GiB RAM and virgl on AMD graphics. A targeted installation
+loaded the launcher and Acrylic Glass. The installed monitor ran both checks.
+The five changed implementation files matched `75794d7e68c9`.
+
+- With 12 CPU workers running, we stopped plasmashell for 79 seconds.
+  CPU PSI some avg10 ranged from 47.41% to 98.52% during the timed probes.
+  The same process answered the UI probe after SIGCONT. No recovery ran.
+- Once CPU PSI dropped below 5%, we stopped plasmashell again with KWin
+  responsive. The same monitor requested one managed restart. A new shell
+  answered the UI probe after 69.2 seconds.
+
+The comparisons used v0.112.1 as the baseline. Times are medians.
+
+| Controlled workload | Before | After |
+| --- | ---: | ---: |
+| Acrylic Glass readback and map update, 51 pairs | 1.555 ms | 0.440 ms |
+| QEMU graphics engine time per 1,300 cycles, three runs each | 444.65 ms | 352.47 ms |
+| Spotlight Files with 20,000 files, 11 warm runs | 359.76 ms | 50.61 ms |
+| Spotlight test process peak RSS | 50.58 MiB | 29.25 MiB |
+| Appearance monitor CPU per simulated idle minute, ten runs | 52.30 ms | 1.29 ms |
+
+The 1920 × 1080 OpenGL framebuffer had three lines of 40 glyphs. After
+seven warm-up pairs, alternating the two readback loops returned identical
+colors at all 1,800 points with one read instead of 15. The host's
+deduplicated `drm-engine-gfx` counters include other guest graphics work.
+The native Files model returned the same 40 names in order for an empty
+query without keyboard delay. Baloo was paused for both runs after the
+guest extractor failed to connect to Wayland. The idle test simulated
+sleep and D-Bus replies with 250 extra settings. Full snapshots fell from
+240 to one and health probes from 20 to seven.
+
+Both KWin targets and the launcher built. All 215 focused monitor,
+appearance, clock, scheduler, readback, release and updater tests passed.
+The guest passed 89 tests including native Spotlight cases and a further
+70 checks of recovery and readback after the final adjustments. A clean
+v0.112.1 checkout updated to `ece2f31d7dac` through the Experimental
+installer using local release data and Git transport. The summary,
+VERSION, clean tree, channel and absence of a repeat offer were verified.
+
+The full installation lacked four packages in the guest. Testing covered
+the affected components. NVIDIA activity and suspension were simulated in
+tests. The guest did not reproduce the reporter's hardware or a real 3D
+render. These measurements cannot establish desktop FPS, whole-system
+memory or battery life. QEMU faulted during shutdown after the logs and
+captures had been saved. The disposable overlay was removed.
+
+## Published recommended v0.112.1 update
+
+On 2026-12-17, [workflow 49997166422](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/49997166422)
+published [v0.112.1](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.112.1) on Recommended.
+A clean v0.112.0 checkout ran `./installer --check-update` anonymously
+against GitHub. Recommended offered the published version and summary.
+Running `./installer --update` reached the tagged commit `43cb86ab4a43`
+with VERSION 0.112.1 and a clean working tree. The installer kept the
+channel and offered no further update.
+This check exercised the public source upgrade. Desktop coverage is recorded below.
+
+## Recommended v0.112.1 release checks
+
+On 2026-12-17 a clean v0.112.0 checkout used the installer on Recommended
+with local release metadata and Git transport. It displayed the patch
+summary and reached `ed979f2c8993` with VERSION 0.112.1 and a clean tree.
+The installer retained the channel and offered no further update.
+
+The component manifest and 102 release, update, Plasma safety and
+interrupted activation tests passed. The implementation, native tests
+and component hashes match `68713a335761`. The focus and recovery checks
+below cover that code. The update rehearsal covered a source checkout.
+
+## Plasma recovery and global menu focus changes
+
+On 2026-12-17 a Wayland session reproduced a sustained stall. KWin and
+the shell's D-Bus peer still responded, while the Plasma UI method timed
+out. A main-thread sample showed the global menu updating its fallback
+during a task change. Qt was rebuilding the menu repeater and collecting
+JavaScript objects. A single sample cannot identify the event that started
+the stall. The appearance monitor was absent. Once started, it requested
+one shell restart and rearmed after five healthy minutes.
+
+The native test on a private Xvfb display and session bus originally saw
+404 menu source change signals for a burst of 101 window switches. After
+the fix it observed one change to the final window. The applet also kept
+its menu during 100 focus cycles ending on the original window. The model,
+popup and composition tests passed with the current code and with the two
+model changes applied to the older v0.111.0 menu.
+
+In a disposable KDE neon Wayland session with Plasma 6.8.1 and Qt 6.11.1,
+the loaded global menu came from the candidate build (plugin SHA-256 prefix
+`edf56af3cb87`). The installer replaced the previous monitor. Interrupting
+activation restored a single session-owned watcher. Requesting another
+start preserved its PID and lock. Two windows without exported menus
+recorded 60 focus switches. All 110 shell UI probes returned within 16 ms
+and the shell PID stayed unchanged. The run used a 1.3 GiB overlay for
+about 3 minutes. QEMU reported a fault during teardown after guest shutdown.
+The overlay was removed.
+
+All 319 selected Python cases passed across the focused runs. Two cases
+that replace HOME needed the test environment's XDG overrides cleared.
+A prepared Golden Gate copy matched the shared sources and passed 29
+installer, navigation and monitor checks. The guest used one display.
+The tests covered interrupted activation and rapid focus changes. They
+did not reproduce the full duration of the original two-display session.
+
+## Published recommended v0.112.0 update
+
+On 2026-12-16, [workflow 49984895335](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/49984895335)
+published [v0.112.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.112.0) on Recommended.
+Two clean checkouts ran `./installer --check-update` anonymously against
+GitHub. Recommended on v0.108.0 and Experimental on v0.111.0 both offered
+the published version and summary. In each case `./installer --update`
+reached the tagged commit `f60dc9e01897` with VERSION 0.112.0 and a clean
+working tree. Both kept the selected channel and offered no further update.
+These checks exercised source upgrades. Desktop coverage is recorded below.
+
+## Recommended v0.112.0 release checks
+
+On 2026-12-16 the installer advanced two clean checkouts to `d36ef32ea899`
+using local release metadata and Git transport. The starting versions were
+v0.108.0 on Recommended and v0.111.0 on Experimental. Both displayed the
+new summary, kept their channel and reached VERSION 0.112.0 with a clean
+tree. Neither offered another update. The component manifest and 48 release
+and update tests passed.
+
+A fresh KDE neon Wayland guest ran the menu and Control Center from
+`96b275e64eda` on Plasma 6.8.1 and Qt 6.11.1. With the same gray background,
+choosing Black and White from the panel context menu changed the tray
+arrow, Wi-Fi, battery, Spotlight, Control Center, bell, date and time
+together. The session then returned to Adapt to wallpaper. The guest had
+one display. The check excluded third-party logos and physical Bluetooth
+devices. QEMU reported a teardown fault after guest poweroff. The temporary
+overlay was removed after about 2 minutes 25 seconds.
+
+The checks below cover the four choices, the v0.111.0 live wallpaper and
+audio scenarios and earlier experimental changes including Fedora Settings
+and freeze recovery. The prepublication updates exercised source checkouts.
+
+## Four top bar text color choices
+
+On 2026-12-16, a disposable KDE neon Wayland session with Plasma 6.8.1 and
+Qt 6.11.1 loaded the Tahoe global menu built from component `9236abce9421`.
+The installed plugin matched the build output (SHA-256
+`2b783a7796c44f56bb3bfd1d16eace141a7ebaf0bc0f51cf5d1611b3f875aef8`).
+The final Settings source started with SHA-256 `b3fa38d77477`.
+
+The panel initially kept the custom color `#146ad8` without marking an
+unrelated choice. Selecting White from Desktop and Black by right-click
+changed the bar immediately and saved `#ffffff` and `#000000` in the existing
+fixed color format. The two menus and Settings offered exactly four choices.
+The Spanish and English Settings lists displayed the saved selection.
+
+An open Settings window initially missed changes from the panel. After
+connecting the existing configuration watcher, the same window followed
+Black and White selected with the mouse and keyboard. Adapt to wallpaper
+and Follow theme worked, and the session returned to Adapt to wallpaper.
+The dark and light previews came from the guest at 2× scale.
+
+The native menu suite and 217 installer, localization and global menu
+checks passed, including navigation in both editions. Both navigation cases
+passed again with the watcher change. The live check covered one Tahoe
+display. QEMU reported a teardown fault after guest poweroff. The run took
+about 4 minutes 20 seconds and the 1.7 GiB overlay was removed.
+
+## Desktop and panel text color menus
+
+On 2026-12-16, the Tahoe global menu built locally and in a disposable KDE neon
+Wayland desktop with Plasma 6.8.1 and Qt 6.11.1. The global menu component
+hash starts with `975e24aa6436`. The final guest plugin matched its build
+output (SHA-256 `72f499717677bc71a72febec393b8afcfa02e5583b3b824a882ef6351e21a6bb`).
+The process loaded this file with the candidate launcher module and catalogs.
+
+- With the Settings launcher absent, right-clicking a spacer, the global menu
+  and the battery exposed Text Color. Desktop showed it fourth. The dark and
+  light previews used the existing menu style at 2× scale. The guest displayed
+  Spanish and English. The catalogs covered all 15 translated languages.
+- Choosing fixed color `#55ffff` from Desktop changed the live text and icons.
+  Canceling another color from the context menu preserved the previous value.
+  Arrow keys and Return selected Follow theme. The light scheme produced dark
+  text. Choosing Adapt to wallpaper from the battery menu restored the default
+  mode. The mode and stored color survived a Plasma restart. The Settings
+  preference reader returned the same values.
+- The native menu tests on a private Xvfb display and D-Bus session exercised
+  live application View commands under Desktop, menu sharing, panel relocation,
+  the color picker and external preference changes. All 214 localization and
+  global menu installation checks passed, as did the installer preference
+  precedence test and the component manifest check.
+
+Three disposable sessions took about 12 minutes in total. The overlay
+directories measured 2.3, 1.2 and 1.3 GiB during testing. The first session
+ended early. Software graphics in the second session failed to draw both
+the picker and a separate KDE dialog. The same verified binary passed the
+full interaction on accelerated graphics in the third session. QEMU reported
+a teardown fault on both accelerated sessions. All overlays were removed.
+The live checks covered one Tahoe display and the affected components.
+
+## Published experimental v0.111.0 update
+
+On 2026-12-16, [workflow 49963034392](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/49963034392)
+published [v0.111.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.111.0) as a prerelease.
+An isolated clean v0.110.1 checkout ran `./installer --check-update`
+anonymously against GitHub. Experimental offered the published summary.
+Running `./installer --update` reached tagged commit `26cf098881a8` and
+VERSION 0.111.0 with a clean checkout. Experimental then offered no further
+update. Recommended stayed on v0.108.0 without offering a downgrade.
+This check covered the public source upgrade. Desktop coverage is recorded below.
+
+## Experimental v0.111.0 release checks
+
+On 2026-12-16, [PR #225](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/225)
+at `09fcb3825252` passed all 22 GitHub checks, including the distribution
+matrix, four test groups, Dock checks and Nix. Candidate `14b96251c79d`
+added the version and release summary to that commit. The component manifest
+matched and all 48 release evidence, updater and automatic update tests passed.
+
+An isolated clean v0.110.1 clone used local release metadata and Git transport.
+The installer offered the experimental summary and advanced to `14b96251c79d`
+with VERSION 0.111.0. Rechecking offered no further update. Recommended still
+selected v0.108.0 without offering a downgrade. This exercised source updates.
+The UI tests and their limits are recorded below.
+
+## Top bar, Settings and Control Center candidate
+
+On 2026-12-16 the installer and shared desktop components were exercised
+on a disposable KDE neon Wayland session with Plasma 6.8.1 and Qt 6.11.1.
+The launcher and global menu were built from the candidate. The session
+used the prepared image's compositor and installed desktop as its base.
+
+- A custom wallpaper plugin played a looping H.264 clip with four seconds
+  each of black and white. It exposed neither an Image nor a Video setting.
+  The menu, status items and clock switched together to white over black
+  and black over white. Two custom PNG wallpapers produced the same result.
+  With Follow theme selected, Breeze Dark gave white text and Breeze Light
+  gave black text. The fixed color selected in Settings appeared on the bar.
+- The Spanish Settings page saved all three modes immediately. Choosing
+  #146AD8 with a scripted color dialog updated the saved color. Neither
+  preference created a pending reinstall. Turning off the bar left Settings
+  enabled. Turning off Settings left the bar enabled. Offscreen tests
+  exercised disabling and restoring the launcher and KDE fallback.
+- Removing the bar, repairing the layout while disabled and enabling the
+  bar twice kept Dock 630 and its three widget IDs. The final restored bar
+  placed Control Center next to the other status items. A two-screen
+  JavaScript test also checked preservation of a custom panel.
+- In the live popup, selecting Speakers and Microphone changed both
+  PipeWire defaults, as confirmed by pactl. A separate private audio server
+  exercised input and output selection, volume, mute, device removal and
+  disconnection. The final popup and its navigation were readable on both
+  video frames without a compositor sample.
+
+The broad local run passed 794 tests and caught a stale component manifest
+after a QML edit. After regeneration, 171 focused tests passed, including
+the manifest check, the installer flow for both editions, opt-out
+combinations and panel repair. Another 15 checks passed for desktop
+widgets, Settings handoff and Panel Colorizer. The separate v0.108.0
+backport of #191 passed seven dependency and fallback checks.
+
+The two VM sessions used about 16 minutes total. The second overlay
+directory occupied 2.9 GiB before shutdown. QEMU reported a fault during
+teardown after captures. Both disposable overlays were removed. Plasma
+also logged an effectiveStatus reference error from the stock notifications
+applet during panel removal. The live panel checks completed afterward.
+Coverage excludes the actual Waves and Waywallen plugins, a lock and unlock
+cycle, physical audio hardware, a multi-monitor desktop, a complete paired
+installation and a published update.
+
+## Published experimental v0.110.1 update
+
+On 2026-12-16, an isolated clean v0.110.0 checkout ran
+`./installer --check-update` anonymously against GitHub. Recommended stayed
+on v0.108.0. Experimental offered [v0.110.1](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.110.1)
+with the five-minute freeze recovery summary. Running
+`./installer --update` reached tagged commit `e1312c153852` and VERSION 0.110.1
+with a clean checkout.
+This exercised the public source upgrade. The component install, report
+review and uninstall ran separately in the disposable guest.
+
+## Experimental v0.110.1 Plasma freeze recovery
+
+On 2026-12-16, the maintainer requested automatic freeze recovery with
+five healthy minutes between attempts. The v0.110.0 watcher recorded shell
+changes but had no way to recover a frozen shell retaining its D-Bus name.
+
+The focused run passed 337 tests. Two additional lock-file cases brought
+the Plasma safety suite to 47 passing checks. Those included an hour of
+simulated timeouts, a watcher relaunch, failed or uncertain manager jobs,
+stale owners, repeated shell replacements, unavailable D-Bus, an unwritable
+recovery marker and the 4 KiB log limit. Each interrupted health interval
+required another five full minutes of replies. Golden Gate staging passed
+49 focused checks and all 68 wrapper tests.
+
+Two disposable KDE neon Wayland guests with Plasma 6.8.1 and Qt 6.11.1
+upgraded the switcher from v0.110.0 to v0.110.1. The new switcher source
+had SHA-256 prefix `579cf5b6a8d4`.
+With Tahoe defaults, the shell remained stopped for 66 seconds. A managed
+start and one requested installer restart produced the expected two owner
+changes without any automatic restart request. The log showed one absence,
+one change and one repeated change. Cancelling the report preview and
+uninstalling left the shell PID unchanged. The installed switcher had
+SHA-256 prefix `16f5a8759afd`. The 140-second run freed its 774 MiB overlay.
+
+With Golden Gate defaults, a nine-second suspension left Plasma's PID
+unchanged and produced no log. A sustained suspension recovered through
+the user service in 36 seconds. Restarting the watcher and freezing the
+replacement for 46 seconds left that shell in place. The log recorded
+`freeze recovery paused`. After resuming the same PID, the marker still
+existed at 290 seconds and cleared at 300 seconds. A new sustained freeze
+then recovered in 36 seconds. The private log contained two recovery
+requests and remained within 4 KiB. We cancelled the report preview and
+removed the watcher, shortcut and log without changing the last shell PID.
+The installed switcher had SHA-256 prefix `ce2611d76add`. The 503-second
+run freed its 3.2 GiB overlay.
+
+An additional Tahoe guest sampled the idle watcher over 24 seconds.
+Its `/proc` disk write counter stayed at zero, the user journal had no
+entries from its PID and there was no event log. The guest's system logs
+also grew before the watcher started. The zero-write result applies only
+to the follower. The 76-second run freed its 767 MiB overlay.
+
+These were controlled freezes on an existing desktop. The original crash
+had no trace. Live X11, OpenRC and dinit were outside this exercise.
+
+An isolated v0.110.0 checkout discovered and installed experimental
+`1d5ee6d8` using local release metadata and Git transport. Its version,
+summary and clean working tree matched the candidate. Checking again
+offered no repeat update. Recommended stayed on v0.108.0 without a downgrade.
+
+## Published experimental v0.110.0 update
+
+On 2026-12-16, an isolated clean v0.109.0 checkout ran
+`./installer --check-update` anonymously against GitHub. Recommended stayed
+on v0.108.0. Experimental offered [v0.110.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.110.0)
+with instructions for the desktop `crash_logs` shortcut. Running
+`./installer --update` reached tagged commit `a343d9683a63` and VERSION 0.110.0
+with a clean checkout.
+This exercised the public source upgrade. The component install, report
+review and uninstall ran separately in the disposable guest.
+
+## Experimental v0.110.0 Plasma safety
+
+On 2026-12-16, a simulated slow D-Bus response sent four successive shell
+owners into the old forced recovery path. The original reporter supplied
+no crash trace. This reproduces a risk in the theme without identifying
+the cause of that specific crash.
+
+In a disposable KDE neon Wayland guest with Plasma 6.8.1 and Qt 6.11.1,
+the installer step upgraded the v0.109.0 switcher and its login service.
+Two watcher starts left a single process. Suspending the guest shell for
+10 seconds preserved its PID. Two requested installer restarts produced
+two diagnostic entries and no extra shell restart or login job. The
+installed `logs` command and **General → Report a bug** showed the events.
+The review was cancelled before sharing. Removing the switcher removed
+the watcher, command, autostart, service and log without disturbing Plasma.
+The run took 60 seconds and its 759 MiB overlay was removed. Switcher source
+`2431cdd5097e` produced installed SHA-256 prefix `9301874f9b75`.
+
+All 354 focused checks passed, including service and installer failures,
+unavailable D-Bus, rapid shell replacements, 1,000 events within 4 KiB,
+unsafe file paths, a full disk, report export, clock synchronization,
+OpenRC scheduling, Nix asset assembly and the release checks. One socket
+test required an isolated home outside the process sandbox. The VM exercised
+the affected component on an existing desktop. Live X11, OpenRC, dinit,
+physical hardware and a full desktop installation were outside this run.
+
+After the Desktop shortcut change, the same guest image upgraded the
+switcher with Golden Gate defaults. Plasma stayed stopped for 38 seconds
+and logged a single absence. A managed start and one requested restart
+produced two more records. The Spanish command printed the desktop path.
+`Desktop/crash_logs/plasma-events.log` and the private file had the same
+inode and owner-only access. We cancelled the report preview and removed
+the switcher. Its shortcut and file disappeared and Plasma kept its PID.
+The 89-second run released its 765 MiB overlay. Switcher source
+`4a1d9ea125e1` produced installed SHA-256 prefix `597799bd60fd`.
+
+The initial CI translation check caught missing switcher help in 15
+catalogs. The corrected catalog checks and all four test shards passed
+on `95502a8d`. On the Desktop revision, 24 Plasma safety tests passed,
+including localized folders, disabled or occupied destinations, user
+files added beside the log, unsafe links and a full disk. The staged
+Golden Gate source passed these and the report and uninstall checks.
+All 68 Golden Gate wrapper checks passed.
+
+A separate v0.109.0 checkout used local release metadata and Git transport
+to exercise the installer against `fafc671a`. Experimental offered the new
+summary and updated the clean checkout to v0.110.0. A second check had
+no offer and switching to Recommended did not downgrade it.
+
+## Published experimental v0.109.0 update
+
+On 2026-12-16, a clean v0.108.0 checkout queried GitHub anonymously using
+`./installer --check-update`. The recommended channel stayed on v0.108.0.
+The experimental channel offered [v0.109.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.109.0)
+with the five-change summary. Running `./installer --update` reached tagged
+commit `eff93d8e3e3d` and VERSION 0.109.0 with a clean working tree.
+The Golden Gate pin matched the published Tahoe tag, source manifest and
+archive SHA-256. The wrapper staged the published archive with Golden Gate
+defaults. This verified source updates without applying a new desktop layout.
+
+## Experimental v0.109.0 with Ukrainian support
+
+On 2026-12-16, the maintainer chose all five changes for the experimental
+channel. The approved Dock, Firefox, Settings and keyboard shortcut changes
+are unchanged. The fifth change adds Ukrainian to the shared installer,
+Settings, Spotlight, Plasma and the optional widgets.
+
+An isolated v0.108.0 checkout used the normal installer with local release
+metadata and Git transport. The recommended channel offered no update.
+The experimental channel displayed the five-change summary and applied
+v0.109.0. The checkout matched the expected commit and version. Another
+check found no update. Switching back to recommended kept v0.109.0.
+
+The component manifest and prebuilt icon ZIP matched. All 25 release
+update and evidence tests passed. The [Tahoe development checks](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/49703807848)
+passed on `b5c0de3c`, including Nix and both installed theme names.
+The Golden Gate wrapper staged the same source and displayed Ukrainian
+help. This rehearsal covered source updates. It reused the desktop
+exercises and coverage limits recorded below.
+
+## Initial four-change rehearsal for experimental v0.109.0
+
+On 2026-12-15, an isolated checkout of the published v0.108.0 tag used
+local release metadata and Git transport. The recommended channel stayed
+on v0.108.0. On the experimental channel, `./installer --check-update`
+offered v0.109.0 with the candidate summary. Running `./installer --update`
+reached the expected candidate commit and VERSION. A second check found
+no update. Returning to recommended kept v0.109.0 installed.
+
+Component hashes and the prebuilt icon ZIP matched. The release and
+update suites passed 25 tests. Existing desktop checks below cover the
+shared changes. The maintainer approved the previews of all four changes,
+including the Spotlight and Siri AI shortcuts. The rehearsal covered the
+installer source before publication and did not install the full desktop.
+
+## Ukrainian localization, 2026-12-15
+
+For [Golden Gate #26](https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde/issues/26),
+the Golden Gate wrapper staged the local Tahoe development source and
+displayed Ukrainian installer help. An isolated KDE neon guest ran Plasma
+6.8.1 on Wayland with Qt 6.11.1 and Golden Gate defaults. Selecting
+**Українська** on the welcome page persisted in Settings. The language and
+Spotlight pages displayed Ukrainian labels. Standalone Spotlight found the
+screen lock action by both its Ukrainian and English names without activating
+it. Switching back to the automatic language persisted across a new launch.
+
+The focused installer, localization, widget, Spotlight, global menu and
+manifest suites passed 372 tests. Three Nix asset tests and six additional
+global menu and Acrylic Glass removal checks also passed.
+GNU gettext compiled all 15 optional widget catalogs. Reapplying the source
+patch and rebuilding reproduced the unpacked bundle. The checks covered
+Ukrainian plural forms, shortcuts, format arguments and quoted trash prompts.
+
+CI caught missing edition names in the Ukrainian light and dark global
+themes. Both cases reproduced locally. After restoring the edition names,
+all 16 window control tests passed, including both installed theme names.
+The Nix asset checks and component manifest check passed again.
+
+The guest was disposable. This check covered language selection and rollback.
+It did not perform a full installation or upgrade, replace a system lock screen,
+empty the trash or inspect every widget visually. The contributor used AI
+assistance. Native-speaker editorial review remains welcome.
+
+## Spotlight and Siri AI shortcuts, 2026-12-15
+
+For [Golden Gate #27](https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde/issues/27),
+a disposable KDE neon guest ran Plasma 6.8.1 on Wayland with Qt 6.11.1 at
+3840 × 2160 and 2× scale. The shared installer used Golden Gate defaults
+for a targeted install of the plasmoids, Plasma theme and layout.
+
+In Settings, the Applications & Startup link opened Spotlight. A virtual
+keyboard changed Alt+Space to Meta+Space and assigned Ctrl+Alt+K to Siri AI.
+The new keys opened Spotlight Search and Search or Ask respectively.
+Alt+Space stopped opening search and Meta+Alt+Space still worked. Cancelling
+an edit and trying a conflicting key preserved the existing shortcuts.
+Custom keys, cleared keys and the restored defaults each survived a Plasma
+shell restart. The light and dark Spanish views were inspected. The guest
+overlay was discarded after restoring the defaults.
+
+The offscreen wizard exercised both editions. The native launcher and
+Settings routing checks ran in the isolated SDK. This run did not cover a
+physical Apple keyboard, X11 or a full installation or upgrade.
+
+## Dock, native Firefox swipes and Settings, 2026-12-15
+
+The maintainer approved the rendered candidate for dev. A disposable KDE
+neon guest ran Plasma 6.8.1 on Wayland with Qt 6.11.1 at 3840 × 2160 and
+2× scale. These were targeted component installs. The guest needed the
+libsodium development package. Discarding its overlay rolled back the desktop.
+
+- **Dock [#220](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/220).**
+  Pointer movement covered Files, the middle of the row, Downloads and Trash
+  with the bundled Regular icons and the current KWin glass effect. The row
+  stayed at its resting size at 100%. The 110% recording and 150% captures
+  showed neighboring icons moving, the background expanding and labels
+  staying above the icons. Both light and dark appearances were inspected.
+  The native QML probe passed all 13 scenarios. Two virtual DRM cases were
+  skipped. The launcher checks requiring a display ran in the isolated SDK.
+- **Firefox [#215](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/215).**
+  Firefox 158.0.1 received synthetic native gestures on two local pages.
+  A cancelled swipe returned to the same page. Back and forward changed
+  history and cleared the animation. Reduced motion kept the native controls.
+  Only the native profile received the marker. Disabling the option kept CSS
+  in both native and Snap profiles. Adding an administrator configuration
+  withdrew the managed files and preserved the administrator's file.
+  Uninstall restored both profiles, and a new Firefox session used its native
+  gesture feedback. Both installer flags preselected the expected checkbox
+  in the offscreen wizard. A physical touchpad and live Flatpak were untested.
+- **Settings [#191](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/issues/191).**
+  In a Fedora 44 container, limiting the PyQt6 module path to the extensions
+  owned by python3-pyqt6-base reproduced the unavailable panels. The full
+  python3-pyqt6 package provided QtQml and QtQuickWidgets. In neon, Wi-Fi,
+  Bluetooth, Battery, Display and Sound reached Ready. Hiding QtQuickWidgets
+  exposed the KDE settings link and Retry. Restoring the import and clicking
+  Retry loaded Wi-Fi. The reporter's exact Fedora installation and hardware
+  were unavailable.
+
+This run did not cover an X11 desktop, a complete Golden Gate installation
+or a release upgrade.
+
+## Recommended v0.108.0 source update
+
+On 2026-12-13, isolated v0.107.0 and v0.106.14 checkouts applied the candidate using local metadata and Git transport. After publication, fresh checkouts on the experimental channel at v0.107.0 and the recommended channel at v0.106.14 each discovered v0.108.0 through the public installer. Both ran `./installer --update` and reached tagged commit `1631f87f5429` with VERSION 0.108.0. The Golden Gate pin matched the published Tahoe manifest and independently downloaded archive.
+
+The maintainer requested recommended publication of the combined changes. Desktop coverage comes from the previously reviewed v0.107.0 features and the shared launcher checks below. These new runs exercised source updates only.
+
+## Recommended v0.106.14 source update
+
+On 2026-12-12, an isolated v0.106.13 checkout applied the candidate using local metadata and Git transport. After publication, a fresh v0.106.13 checkout discovered v0.106.14 on the public recommended channel. Running `./installer --update` advanced it to the tagged commit `892d6f244bc2`. VERSION matched and a second check reported it current. This exercised the source update only.
+
+In an isolated dark Plasma viewer on Xvfb, the seven-column launcher measured 853 × 436 with Small icons. The caption bounds and keyboard focus checks passed. The maintainer approved the preview. The reporter’s distribution remains unknown. Wayland was not tested.
+
+## Experimental v0.107.0 source update
+
+On 2026-12-12, an isolated v0.106.13 installer first exercised the candidate with local release metadata and Git transport. After publication, a fresh v0.106.13 checkout discovered v0.107.0 on the public experimental channel with `./installer --check-update`. Running `./installer --update` advanced the checkout to the tagged commit `856f6a8fb207`. VERSION matched and a second check reported it current. This covered the installer source update. The maintainer approved the combined candidate after reviewing the Apps icon correction. Desktop coverage and its limits are recorded below.
+
+## Apps button, 2026-12-12
+
+In a disposable KDE neon guest with Plasma 6.8.1 on Wayland at 200% scale, the Dock showed the Regular light and dark grids, a named Firefox icon and a custom SVG. An absolute path and a file URL both preserved the SVG despite a theme icon with the same basename. Disabling the override restored the grid. Configuration changes used Plasma scripting. The settings dialog was not exercised.
+
+The Dock and plasmoid settings suites passed 17 tests. After capture, QEMU crashed during shutdown. A final change to keep the Plasma icon metadata string-valued was checked separately in Qt QML with an empty override, a name, a file URL and a disabled override.
+
+## Dock clarity follow-up, 2026-12-12
+
+The first preview used Breeze, a substitute launcher icon and an older Liquid Glass build. Its square tooltip corners disappeared with the current KWin effect. The guest reported the expected build identity (`2c88367ee043`) and ready shaders. The refreshed preview used the original view-app-grid launcher, current Plasma themes and the verified Regular icon themes. Qt decoded 18,753 distinct installed files, checked 15,928 names per base theme and verified the embedded Dock resources.
+
+On KDE neon, Plasma and KWin 6.8.1, Wayland and VirGL at 3840 × 2160 and 2× scale, the 150% hover comparison showed smoother Calendar, Photos and Video edges. Three passes in each appearance tracked movement from Photos to Music after leaving the Dock. Clicking Files opened the file manager and Alt+F4 closed it. Single-step synthetic pointer jumps sometimes left the old label visible until another motion event. The repeated passes used incremental motion. The optional Panel Colorizer blur module was unavailable. These were isolated component checks with a disposable overlay, without a full installer run, physical input, X11 or Golden Gate coverage.
+
+31 selected task manager, launcher and plasmoid tests passed, including smooth scaling of embedded raster artwork and task geometry across display scales. The component manifest verified.
+
+## Local Dock, Downloads and battery preview, 2026-12-12
+
+The local preview combines #210, #211 and #218 on dev at `a0a2b27d`. The task manager, desktop controls, plasmoid installation, component cache, localization, multilingual and Dock zoom checks passed (222 tests). The QML probe exercises the wave at an icon center and a mirrored midpoint, then checks the reset during drag. The component manifest verified.
+
+A disposable KDE neon guest ran Plasma and KWin 6.8.1 on Wayland with VirGL at 3840 × 2160 and 2× scale. The offline backend stopped at missing packages. The guest built the task manager and native launcher with CMake and loaded the affected applets directly. Pointer input exercised the horizontal Dock at 110%, 130% and 150%, moving across icons and leaving the row. The Downloads comparison used the same filenames with the original and candidate FileCard. The battery menu and Control Center used simulated charge states, power profiles and a peripheral. The bolt appeared after the simulated adapter transition, selecting Low Power changed the level bar, and Energy Information opened Info Center's Energy page. The guest had no physical battery data.
+
+Coverage excludes a complete installation, hardware power changes, Golden Gate, X11 and release updates. Discarding the guest overlay rolls back the desktop changes.
+
+## Recommended v0.106.13 source update
+
+On 2026-12-10, 89 focused Dock tests passed on the stable release sources. After publication, an isolated v0.106.12 checkout discovered recommended v0.106.13 with `./installer --check-update`. Running `./installer --update` advanced it to tagged commit `f9ac7386068f`. A second check reported the installed version current. This exercised the public installer source update on the recommended channel.
+
+## Dock repair and corner preview, 2026-12-10
+
+On KDE neon with Plasma and KWin 6.8.1 on Wayland, an isolated guest ran the repair and screen-move scripts from Tahoe commit `89445e30`. Its only bottom panel contained just the project task manager. With its second virtual DRM connector disconnected, panel repair reported that the Dock screen was unavailable. Reconnecting restored the same panel (ID 690). Invoking the candidate's move function transferred that panel to the first output and back. The two Dock defaults and dwell test files passed all 82 tests, including pointer dwell timing.
+
+A separate VirGL guest ran the compiled task manager on a 3840×2160 output at 2× scale with a maximized window. The dark-theme comparison covers the attached Dock before and after the border change and the floating Dock. The attached candidate closed the bottom outline and the floating Dock retained its 8 logical pixels of bottom clearance. Light-theme captures also cover both task manager variants in both positions. The candidate's installed applet SHA-256 was `88b6a07f0593a44b4c5a449424de4b471840273c0c4490348385dd2ea24111e1`. The maintainer approved the two fixes for the recommended release after reviewing the comparison. Coverage is limited to Wayland on the tested Plasma version.
+
+## Recommended v0.106.12 source update
+
+On 2026-12-09, an isolated Tahoe checkout at v0.106.11 discovered v0.106.12 through the public recommended channel using `./installer --check-update`. Running `./installer --update` fast-forwarded to the published tag (`186d0d716946`), and the next check reported v0.106.12 current. This exercised the installer source update. Desktop validation covered the Dock on Wayland. The reporter’s displaced second outline could not be reproduced.
+
+**Floating Dock with a maximized window.** In isolated CachyOS Plasma 6.7.4 Wayland sessions, the Always Visible Dock's bottom padding fell from 8 logical pixels to 0 on maximize before the fix. The candidate kept 8 with the window touching, including after floating was turned off and back on. In a single-output KDE neon Plasma 6.8.1 Wayland VM with Golden Gate defaults, maximizing Dolphin left 93 logical pixels for the Dock and its margin. Auto Hide and Dodge Windows each released the reserved space, hid the Dock and revealed it on pointer pressure. Restoring Dolphin revealed the dodging Dock. Plasma and KWin reported one themed bottom panel when visible. Starting and closing Konsole changed its width from 942 to 1011 logical pixels and back. The captured Dock pixels matched before and after that cycle and after reloading Liquid Glass. The reporter's displaced second outline was not reproduced. These runs covered Wayland on one output.
+
+## Recommended upgrade to 0.106.11
+
+On 2026-12-08, an isolated Tahoe checkout at v0.106.10 ran the previous installer's `--check-update` and `--update` commands against the public recommended channel. It discovered v0.106.11 and fast-forwarded to its published tag (`5da298b5fe46`). VERSION matched. This exercised the source update. The Golden Gate Dock qualification separately covered KDE neon Plasma 6.8.1 on Wayland and 32 focused Dock tests.
+
+## Recommended upgrade verification for the four v0.106.9 fixes
+
+Isolated Tahoe and Golden Gate checkouts running their v0.106.8 installers
+queried the public recommended channel. Both installers fast-forwarded to the
+release they discovered (Tahoe v0.106.10 `9784ebb5`,
+Golden Gate v0.106.9 `fabff11e`). A second check reported both
+editions current. This exercise covered the source update. The 319 focused
+Tahoe tests covered calendar persistence, OLED recovery, helper localization,
+component reuse and native Settings routing.
+
+## Recommended 0.106.10 Atoll fix
+
+On 2026-12-08, an isolated Tahoe checkout at v0.106.9 ran
+`./installer --check-update` and `./installer --update` against the public
+recommended channel. It discovered v0.106.10 and fast-forwarded to the
+published tag (`9784ebb50667`). The resulting VERSION was 0.106.10.
+The change was tested with synthetic Atoll window identities. Live rendering on Fedora 45 remains unverified.
+
+## Recommended 0.106.8 upgrade
+
+On 2026-12-08, isolated clean Tahoe and Golden Gate checkouts at their
+respective v0.106.7 tags ran the previous installer's `--check-update` and
+`--update` against the public recommended channel. Both discovered v0.106.8
+and fast-forwarded to the published tags (Tahoe `a6cdbc2a`, Golden Gate
+`8685b127`). A second check in each checkout reported v0.106.8 current.
+The Golden Gate pin matched the independently downloaded Tahoe source archive.
+This checks source updates; the desktop flicker reproduction used a separate
+KDE neon Wayland VM with Mesa software rendering.
+
+## Control Center flicker on partial repaints (#206)
+
+On KDE neon Wayland with KWin 6.8.1, QEMU virtio graphics and Mesa llvmpipe,
+we built the Control Center native module and Acrylic Glass from Tahoe dev
+(`cb372cb7`). At 1280 × 800 and scale 1, moving the pointer across the open
+controls for seven seconds reproduced the flicker. We compared the popup area
+of each sampled guest framebuffer with open and closed reference images.
+With Acrylic Glass loaded, 80 of 319 samples resembled the closed reference
+while Plasma still reported the popup visible. Unloading the effect yielded
+0 of 321. With the damage-clipped backdrop installed and the effect active,
+two runs yielded 0 of 320 and 0 of 319. Samples from a focus loss that actually
+closed the popup were excluded using Plasma's visibility signal.
+
+Both effect modules built against the local KWin 6.7.4 SDK. The X11 module
+loaded under Xvfb. The pointer-motion comparison covered Wayland with
+software rendering. The reporter's RTX 4060 was unavailable.
+
+## Per-monitor component scale in v0.106.2
+
+On the dual-monitor CachyOS Wayland desktop the same panel moved from HDMI-A-1 (3840 × 2160) to HDMI-A-2 (1920 × 1080) and back. Plasma reported 68 and 85 logical pixels for the Dock and 100 and 125 for the launcher on the respective destinations. Both automatic preferences were persisted. The focused wizard, personalization and Dock movement run passed 23 tests.
+
+## Expanded launcher centering in v0.106.1
+
+A KDE neon Wayland VM displayed the candidate at 3840 × 2160 with desktop scale 1.45.
+Spotlight and Applications retained their shared top edge at launcher scales 1.0 and 1.25.
+Search or Ask opened its Applications body below the stationary Siri field at 1.0.
+The isolated native fractional-scale launcher and personalization checks passed (13 tests).
+The VM used its own theme and application inventory.
+
+## Glass continuity during category switches
+
+On a Plasma Wayland guest with the Golden Gate launcher frames installed,
+KWin reported a nonempty blur region in all 1,043 samples during eight
+switches between Applications, Files, Actions and Clipboard, using both
+launcher entry points. Widths settled at 844 or 520 logical pixels. An
+isolated Qt Quick check verified that category changes occur at zero opacity,
+including interrupted navigation. These samples cover compositor state,
+rather than a pixel-by-pixel recording of every displayed frame.
+
+## Launcher category transitions on dev
+
+In a Golden Gate Plasma Wayland guest, keyboard navigation through Files,
+Actions, Clipboard and Applications reached the expected compact (520) and
+wide (844 logical pixel) sizes from both the Dock and Siri AI. With desktop
+animations enabled, the incoming page stayed fully transparent during every
+observed resize and reached full opacity at rest. A separate Qt Quick check
+covered an interrupted resize, a same-size switch and zero-duration motion.
+
+## Direct Apps opening and menu bar Siri AI on dev
+
+With Search or Ask disabled, a click on the colored menu bar icon in a
+Golden Gate Plasma Wayland guest opened the existing Siri search window.
+Activating the Dock launcher then switched directly to Applications and
+kept the preference disabled. On the maintainer's CachyOS Wayland desktop,
+the first observed Apps frame measured 844 × 577 logical pixels and retained
+that size throughout opening.
+
+## Independent Siri AI and Apps glass on dev
+
+On KDE neon with Plasma Wayland at 3840 × 2160 and 200% desktop scale,
+the five Siri AI search bars used the search material. In Files, changing
+only Apps brightness changed the results and left the sampled search pixels
+identical. Changing only Siri AI brightness produced the inverse result.
+The native Glass Settings probe saved distinct blur strengths for Apps and
+Siri AI and recovered them after reopening the editor. X11 was not exercised.
+
+## Launcher search bar appearance on dev
+
+In a Golden Gate Plasma Wayland guest at 1.0×, the integrated Applications
+search filled 814 logical pixels of an 844-pixel panel with 15-pixel side
+insets. With Search or Ask enabled, the search capsule stayed 520 pixels wide
+at the same coordinates on all four category pages. Capture checks verified
+that the bundled magnifier and four category glyphs loaded. Files and Actions
+use the same input gradient as Applications and Clipboard. The lower panels
+retain their own material.
+
+## Launcher category height on dev
+
+On a 3840 × 2160 Plasma Wayland guest with animations enabled, opening Files
+with zero recent items expanded the Search or Ask body down to 490 logical
+pixels. Its top stayed at y=480 and the search field at y=383 throughout the
+sampled frames. Typing, clearing and switching categories preserved those
+positions and the settled height. The standalone launcher opened from a 70 px
+header to 577 px with its top at y=187. All four category windows settled at
+that height. The guest's zero-duration preference also opened the full Files
+panel immediately.
+
+## Launcher category widths on dev
+
+A follow-up Wayland run measured the search control and content independently
+across Applications, Clipboard, Actions, Files and a return to Applications.
+The Search or Ask capsule stayed 520 logical pixels wide at 1.0× and 650 at
+1.25×. The standalone inline search stayed 490 and 612.5 respectively,
+including its existing side insets in the layout. At each scale, its edges and
+those of the capsule stayed within half a logical pixel of their initial screen
+positions while the content changed width.
+
+In a disposable Plasma Wayland guest, KWin reported the same widths in the
+standalone launcher and Search or Ask. At 1.0× the seven-column Applications
+grid measured 844 logical pixels. Clipboard, Actions and Files each measured
+520. At 1.25× the corresponding widths were 1055 and 650. Switching back to
+Applications restored its full width in both modes and at both scales.
+
+## Applications inside Search or Ask on dev
+
+On a 3840 × 2160 Plasma Wayland guest, the mode selector and Applications grid
+rendered in the same lower glass panel. KWin reported only the Search or Ask
+window while opening Applications, filtering the grid, clearing a query,
+and moving to Clipboard and Files. Typing Kate in the expanded browser and
+pressing Enter launched the editor and dismissed the launcher. With Search or
+Ask disabled, the Dock opened the standalone Applications window.
+
+## Launcher options menu on dev
+
+In a disposable Plasma Wayland guest, the shared options menu opened Files,
+Clipboard, Actions and Applications in both launcher modes, and returned to
+Search or Ask when that preference was enabled. Each page exposed the same
+eight actions. With the real clipboard daemon running, the probe seeded an
+unpinned entry, selected Clear history from outside Clipboard, confirmed, and
+verified the entry was removed. Reopening the menu still showed Clear history.
+
+## Applications and Search or Ask on dev
+
+A disposable Plasma Wayland guest exercised the candidate native launcher module
+and applets under both edition presets at 3840 × 2160, with 200% display scale
+and 1.25× launcher and Dock scale. With Search or Ask off, Dock activation and
+the global shortcut opened Applications with its own search field. With it on,
+both entry points opened Search or Ask. The run expanded the mode menu, opened
+Applications and Files, typed into the Applications search field and used Escape
+to clear the query, return to Search or Ask and dismiss it. The capture checked
+the mapped launcher windows at each transition. The menu and grid use ordinary
+glass below the search field. This run covered the launcher UI without a model
+response or an X11 session.
+
+## Dock and launcher scaling on dev
+
+The current installer offers 1.0× and 1.25× independently for the Dock and
+launcher. The Golden Gate 4K reference run exercised all four combinations at
+200% display scaling, then changed Spotlight between both sizes with the Dock
+fixed at 1.25×. The guest used the bundled regular icon theme and macOS Dock
+icons. Before each frame the capture checked for open application windows.
+
+An earlier three-size prototype in a disposable KDE neon Plasma 6.8.1 Wayland guest rendered the Golden Gate installer,
+Settings, Apps and Spotlight on a 1920 × 1080 output. At 1.0×, 1.25× and 1.5×
+the bottom panel measured 68, 85 and 102 logical pixels high. The Apps window
+measured 844, 1055 and 1266 pixels wide, and Spotlight measured 520, 650 and
+780. Each window stayed horizontally centered. Changing either preference
+preserved the other, and returning both to 1.0× restored the original dimensions.
+
+The guest exercised the installation scale phase and live Settings worker
+with the candidate launcher package and native launcher module installed directly.
+The guest retained its installed native task manager during the panel-height check.
+The full installer stopped
+during package setup because the guest clock predated repository metadata.
+The installer UI, wizard and personalization suites passed 128 cases.
+
+A second guest run opened the installer with fresh preferences at 1920 × 1080
+and at 3840 × 2160 with Plasma display scaling set to 200%. The initial Dock
+and launcher choices were 1.0× and 1.25× respectively. The window's Scale menu
+opened each installer control and restored both choices after independent edits.
+The installed Settings window also opened its Dock control and restored both
+scales on the 4K display.
+
+## Pre-install desktop recovery on dev
+
+On KDE neon with Plasma 6.8.1, Wayland and Nautilus 46.4, tests exercised the
+shared installer backend in disposable VM overlays. Both editions installed
+with the wizard’s light appearance and panel reset choices, with Plymouth
+disabled. After changing the live panel height, full removal restored the
+original panel ID, location and 40-pixel height in the replacement shell.
+It also restored the custom folder handler, Finder stylesheet and Nautilus
+click policy. Tahoe restored a lock-screen configuration value changed after
+installation. Partial sound-theme removal restored the original payload and
+left the desktop recovery point active. A repeated full removal succeeded.
+
+Focused install and reinstall runs verified that the first backup survived
+both invocations. The final shared Python run passed 516 tests, including
+backup corruption, configuration path changes, shell shutdown failure, asset
+collisions, localization and the installer wizard. Four Golden Gate wrapper
+tests passed, and staging selected its defaults with the shared recovery code.
+These runs did not exercise boot-splash rollback, X11 or other distributions.
+
+## Finder and Settings sidebars on dev
+
+On KDE neon with Plasma 6.8.1, Wayland and Nautilus 46.4, the GTK and Nautilus installer steps applied Golden Gate’s flat sidebar and then restored Tahoe’s rounded sidebar in the same guest. Finder and the Settings Appearance page opened in light and dark mode for each edition. The component uninstaller removed both installed GTK themes and restored Dolphin as the folder handler. The capture covered the component lifecycle in an existing Plasma installation.
+
+The 72 shared regression cases covered GTK theme installation, upgrade and removal, Nautilus styling and Settings transparency. Five Golden Gate wrapper cases passed. Staging the candidate with the wrapper selected Golden Gate and preserved the source checkout’s Tahoe defaults.
+
+**Dock installer lifecycle on dev.** On KDE neon with Plasma 6.8.1 and Wayland, the shared installer backend restored one Breeze panel on removal. Installing the Golden Gate layout again created one floating Dock. A reinstall starting with two project Docks, one explicitly nonfloating, restored one floating Dock. The preserve-layout install and a guest reboot retained the same Dock ID and its widget geometry passed the live check. Twice, an injected failure during Trash widget creation left the original panel IDs intact. The VM used one virtual output. Automated layout tests covered one, two and four outputs, a disconnected Dock, a disabled Dock, and a floating setter that failed to take effect. X11 and physical display hotplug were outside this run.
+
+The README tour shows centered Appearance settings, Control Center and a single pass through the menus. The continuous take uses the guest compositor’s pointer in light and dark modes. The GIF retains the timing of the recording. [Animation record](src/screenshots/previews/golden-gate-iridescence-appearance-provenance-b5e8a8ae54f8.json).
+
+**Local dev candidate.** A clean KDE neon Wayland overlay installed the committed Tahoe source with Golden Gate defaults. The previous README photo showed Appearance and the active Control Center. The guest compared the installed QML for the calendar, analog clock, photos and weather with the staged candidate before capture. [Capture record](src/screenshots/previews/history/golden-gate-iridescence-appearance-provenance-e5e3d382225f.json).
+
+
+**Desktop widget contrast on dev.** A KDE neon Plasma 6.8.1 Wayland guest displayed the staged weather widget on alternating light and dark bands, a dark PNG and a light PNG. The bands triggered a darkened glass surface with white labels and icons. The uniform backgrounds produced white and black content respectively. The weather provider had no live readings during capture. All 14 packages were staged in the desktop widget regression.
+
+**Desktop widget text on dev.** On KDE neon with Plasma 6.8.1, Qt 6.11.1 and Wayland, the native launcher module built and the staged calendar, analog clock, glass text clock and weather widget displayed white text on a dark wallpaper and black text on a light wallpaper. A probe on their shared sampler observed one capture in 35 seconds on a static PNG, two captures 29.4 seconds apart on an animated GIF, and one capture in 34 seconds after switching back to a static PNG. On the GIF, 1,729 interior clock pixels remained white after the wallpaper brightened and turned black after the next sample. All 14 bundled widget packages passed the staging regression and were added to the guest desktop. Third-party wallpaper providers and X11 were outside this run.
+
+**v0.103.1** keeps the Appearance card at a fixed height while switching modes. The v0.103.1 READMEs showed the shared Iridescence cover captured with v0.103.0 and each edition’s Dock recorded on KDE neon with the fix. Both recordings return to blue in dark mode before switching back to light. [Cover capture record](src/screenshots/previews/history/golden-gate-iridescence-appearance-provenance-cc3cd9620269.json) · [Dock capture record](src/screenshots/readme-capture.json) · [Release evidence](release-evidence.json).
+
+The historical Golden Gate opaque Finder preview is preserved at its [original commit](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/blob/1ffd488bb62e5cc3c0561ec9cb2d82c04daf58c4/src/screenshots/previews/golden-gate-iridescence-finder-opaque-4a6f2d3a05f4.webp). Its [capture record](src/screenshots/previews/golden-gate-iridescence-finder-provenance-c7a57293436f.json) identifies the image by SHA-256.

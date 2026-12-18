@@ -11,7 +11,7 @@
 Open **System Settings → Desktop Effects → Acrylic Glass → Configure**.
 Choose a preset and press **Apply**. See the [light/dark preset gallery](../GLASS_PRESETS.md).
 
-Both editions install Normal. The three editable profiles appear in the same order in the installer, Liquid KDE Settings, the View menu and the effect configuration.
+Both editions install Normal. The three editable profiles appear in the same order in the installer, Liquid KDE Settings, the Desktop menu and the effect configuration.
 
 | Profile | Slider position | Application window blur |
 | --- | --- | --- |
@@ -20,6 +20,8 @@ Both editions install Normal. The three editable profiles appear in the same ord
 | Frosted | 100% | 8 |
 
 **Reset all three profiles** restores every component and selects Normal. Window rules and adaptive contrast have their own settings.
+
+To change the top bar text and icons, right-click the bar and open **Text Color**, or choose **Desktop → Text Color**. Choose **Adapt to wallpaper** for live backgrounds or **Follow theme** for the system color scheme. Select **White** or **Black** to keep the color constant. Both menus share the preference with Liquid KDE Settings. A custom color saved by an earlier version stays active until you choose a mode.
 
 **Surface** controls the overall material. Blur softens the backdrop;
 refraction bends it near the edges (0–0.2), with stronger values producing
@@ -45,6 +47,12 @@ KWin SDK. The installer requests the SDK for the current desktop session and
 also builds the other backend when its SDK is already installed. Their plugin
 and settings paths stay separate. X11 support preserves the existing material
 presets, shaders and light/dark surface fills.
+
+KWin only loads effects built for its exact version, so a distribution
+upgrade of KWin turns Acrylic Glass and Rounded Corners off until they are
+rebuilt. At login, [kwin_plugin_compat.py](../src/scripts/kwin_plugin_compat.py)
+compares each enabled effect's build with the installed KWin and offers
+**Reinstall**, which opens Settings → General → Restoration.
 
 The X11 regression probe starts its own Xvfb display and D-Bus session, checks
 the compositor PID, and verifies the exact built module is loaded and active.

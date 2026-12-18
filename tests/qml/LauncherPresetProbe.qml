@@ -20,6 +20,7 @@ Timer {
     repeat: false
     property bool finished: false
     property int eventLoopDelay: 0
+    property int savedIconSize: 0
     property int phase: -2
     property int legacyPreset: 1
     property bool expectedGoldenGate: false
@@ -43,7 +44,7 @@ Timer {
     }
     function awaitingDismissal() {
         // X11 delivers focus asynchronously, then the launcher runs its dismissal timer.
-        if ((root.visible || searchPopup.visible) && Date.now() < dismissalDeadline) {
+        if (root.visible && Date.now() < dismissalDeadline) {
             --phase;
             return true;
         }
@@ -97,6 +98,9 @@ Timer {
     }
     function verifyTahoeHover(item) {
         if (item.testActionMenu !== undefined) {
+            const caption = item.children.find(child => child.sourceText !== undefined);
+            verify(caption && caption.y + caption.contentHeight <= item.height - root.gridCaptionBottom + 1,
+                   "Application caption fits inside the highlighted card");
             item.highlighted = true;
             verify(item.state === "highlight", "Tahoe pointer entry highlights the app tile");
             item.highlighted = false;
@@ -128,7 +132,7 @@ Timer {
                "rendered window buffer follows the selected preset");
         // Layouts stop sizing an invisible grid while search results are shown.
         const visibleView = main.searching ? searchList : appList.viewItem;
-        verify(visibleView.width >= root.columns * root.cellSizeWidth,
+        verify(visibleView.width + 0.5 / kicker.interfaceScale >= root.columns * root.cellSizeWidth,
                "the visible viewport fits every configured column: " + visibleView.width + "/" + (root.columns * root.cellSizeWidth));
     }
     function waitForAppsView(listMode) {
@@ -151,10 +155,11 @@ Timer {
         }
         let state = LauncherInteraction.menuState();
         const choices = state.actions.filter(action => !action.separator).map(action => action.text);
-        verify(choices.join("|") === "Grid|List|Applications|Files|Actions|Clipboard",
+        verify(choices.join("|") === "Grid|List|Auto|Applications|Files|Actions|Clipboard",
                "launcher options match in both editions: " + choices);
         verify(state.actions[0].separator && state.actions[0].text === "View content as",
                "view heading exists in both editions");
+        verify(state.actions[4].separator && state.actions[4].text === "Sections", "navigation has a section label");
         const anchor = button.mapToGlobal(button.width, button.height);
         verify(Math.abs(state.rect.y - anchor.y) <= 2 && Math.abs(state.rect.x + state.rect.width - anchor.x) <= 2,
                "menu opens below the button aligned with its right edge: " + JSON.stringify(state.rect) + " anchor " + anchor);
@@ -200,6 +205,16 @@ Timer {
             verify(view.currentIndex === 0, "Page Up returns to the first row");
         }
         LauncherInteraction.click(button);
+        LauncherInteraction.choose(3);
+        verify(kicker.contentViewMode === "auto", "Auto is selected");
+        waitForAppsView(false);
+        for (const category of [MainView.Files, MainView.Actions, MainView.Clipboard]) {
+            main.applyCategory(category);
+            verify(category === MainView.Clipboard ? clipboardView.listMode : searchList.currentView instanceof ListView,
+                   "Auto uses a list for category " + category);
+        }
+        main.applyCategory(MainView.Applications);
+        LauncherInteraction.click(button);
         verify(search.menuOpen, "ellipsis reopens the options");
         LauncherInteraction.click(search.textField);
         verify(root.visible && !search.menuOpen && search.textField.activeFocus,
@@ -227,10 +242,12 @@ Timer {
     }
     onTriggered: {
         try {
-            console.log("PROBE_PHASE", phase, root.visible, plasmoid.configuration.launcherPreset, root.width, root.height, searchPopup.width, searchPopup.height, root.active, main.popupHasFocus, searchBar.textField.activeFocus);
-            console.log("PROBE_GEOMETRY", root.x, root.y, searchPopup.x, searchPopup.y);
+            console.log("PROBE_PHASE", phase, root.visible, plasmoid.configuration.launcherPreset, root.width, root.height, root.active, main.popupHasFocus, searchBar.textField.activeFocus);
+            console.log("PROBE_GEOMETRY", root.x, root.y);
             switch (phase++) {
             case -2:
+                savedIconSize = plasmoid.configuration.appsIconSize;
+                plasmoid.configuration.appsIconSize = 0;
                 kicker.testAppsPin = true;
                 verify(plasmoid.status === PlasmaCore.Types.HiddenStatus, "pinned Apps hides the backing applet");
                 kicker.toggleDockApps(kicker.fullRepresentationItem);
@@ -238,18 +255,22 @@ Timer {
                 break;
             case -1:
                 verify(plasmoid.status === PlasmaCore.Types.HiddenStatus, "opening Apps keeps the backing applet hidden");
+                verify(root.configuredIconSize === Kirigami.Units.iconSizes.smallMedium,
+                       "Small icons remain selected");
+                verify(root.cellSizeWidth >= Math.min(115, Math.floor(
+                           (kicker.availableLauncherWidth - root.gridFramePadding) / root.columns)),
+                       "Small icons keep full caption columns within the work area");
+                verify(verifyTahoeHover(appList.viewItem), "small icon captions fit their tiles");
                 verify(searchBar.textField.activeFocus, "opening focuses the search input");
-                verify(!main.detachedSearch || searchPopup.visible, "opening shows the capsule");
-                verify(!main.detachedSearch || searchPopup.height === 86, "the detached search field keeps its resting height");
+                verify(!main.detachedSearch && searchBar === inlineSearchBar, "Apps uses the integrated input");
                 kicker.toggleDockApps();
                 verify(!root.visible, "a second activation closes the same popup");
+                plasmoid.configuration.appsIconSize = savedIconSize;
                 kicker.testAppsPin = false;
                 verify(plasmoid.status === PlasmaCore.Types.PassiveStatus, "standalone Apps is visible while closed");
                 break;
             case 0:
                 root.title = "Launcher app role probe";
-                searchPopup.title = "Launcher search role probe";
-                root.floatingSearch = false;
                 plasmoid.configuration.launcherPreset = legacyPreset;
                 plasmoid.configuration.launcherPosition = 2;
                 root.visible = true;
@@ -266,8 +287,8 @@ Timer {
                            "Tahoe favorites occupy one row above apps");
                     verify(appList.viewItem.contentY <= appList.viewItem.headerItem.y,
                            "Tahoe initial viewport includes its favorites row");
-                    verify(root.cellSizeHeight === Math.round(root.configuredIconSize * 102 / 64),
-                           "Apps scales the measured row pitch with the configured icon size");
+                    verify(root.cellSizeHeight >= Math.round(root.configuredIconSize * 102 / 64),
+                           "Apps retains the configured minimum row pitch");
                     verify(appList.testCategories.testView.count === appList.slicedCategories.length,
                            "Tahoe capsules show Favorites and app categories");
                     const favorites = appList.slicedCategories[0];
@@ -286,7 +307,7 @@ Timer {
                     appList.testCategories.categorySwitched(favorites.modelIndex);
                     verify(appList.currentModel === appList.allAppsModel && appList.selectedIsAllApps,
                            "clicking Favorites again restores all apps");
-                    const category = appList.slicedCategories.find(c => !c.isFavorites);
+                    const category = appList.slicedCategories.find(c => !c.isFavorites && !c.isAllApps);
                     appList.updateShowedModel(category.modelIndex);
                     verify(appList.currentModel === category.appModel && !appList.selectedIsAllApps,
                            "Tahoe capsule filters applications");
@@ -296,7 +317,7 @@ Timer {
                     verifyOptionsMenu(searchBar);
                 }
                 verify(Qt.colorEqual(main.textColor, "#f7f7f8"), "launcher uses its light glass foreground");
-                verify(!searchPopup.visible, "inline search has no second popup");
+                verify(!kicker.spotlightWindow?.visible, "inline search has no second popup");
                 verify(main.inlineSearchHeight === 40,
                        "integrated Apps uses its compact header");
                 verify(searchBar.textField.font.pointSize === main.textSize * 2,
@@ -305,6 +326,14 @@ Timer {
                 verifyOptionsIcon(searchBar);
                 verifySearchContrast(searchBar);
                 verify(searchBar.textField.color === main.textColor, "search and app labels share the mode foreground");
+                const area = kicker.workArea;
+                const reserved = Math.min(area.height - 32,
+                    Math.max(root.gridHeight, Math.round(kicker.previewHeight * kicker.interfaceScale)));
+                verify(Math.abs(kicker.searchAnchor.y - (area.y + (area.height - reserved) / 2)) <= 0.5,
+                       "compact search reserves the centered expanded frame");
+                if (plasmoid.configuration.launcherPosition === 2)
+                    verify(Math.abs(root.popupPosition(root.width).y - (area.y + (area.height - root.height) / 2)) <= 0.5,
+                           "direct Apps centers its full frame");
                 presetProbe.inlineHeight = root.height;
                 presetProbe.inlineWidth = root.width;
                 // Exercise native geometry feedback before changing presets.
@@ -315,8 +344,8 @@ Timer {
             case 2:
                 verifyPopupSize();
                 verify(root.width === inlineWidth && root.height === inlineHeight, "late resize restored");
-                verify(searchList.count === 9, "native application search returns the nine seeded desktop entries");
-                verify(root.visible && !searchPopup.visible, "legacy preset keeps a single window");
+                verify(searchList.currentView.count === 9, "native application search returns the nine seeded desktop entries");
+                verify(root.visible && !kicker.spotlightWindow?.visible, "legacy preset keeps a single window");
                 verify(searchBar.textField.text === "Launcher Probe", "legacy preset preserves inline query");
                 searchBar.textField.clear();
                 plasmoid.configuration.numberColumns = 6;
@@ -343,7 +372,7 @@ Timer {
                 break;
             case 6:
                 if (awaitingDismissal()) break;
-                verify(!root.visible && !searchPopup.visible, "outside focus dismisses launcher");
+                verify(!root.visible && !kicker.spotlightWindow?.visible, "outside focus dismisses launcher");
                 outsideProbe.close();
                 console.log("LAUNCHER_PROBE_OK");
                 finished = true;

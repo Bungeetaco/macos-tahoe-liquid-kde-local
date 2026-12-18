@@ -11,13 +11,14 @@ import org.kde.kitemmodels as KItemModels
 
 GridView {
     id: grid
+    property bool searchResults: false
 
     property bool movedWithKeyboard: false
     property bool movedWithWheel: false
     property bool canMoveWithKeyboard: false
     property bool showFavorites: false
 
-    readonly property int columns: root.columns
+    property int columns: root.columns
 
     reuseItems: true
     focus: true
@@ -32,7 +33,7 @@ GridView {
 
     highlightMoveDuration: 0
 
-    cellWidth: root.cellSizeWidth
+    cellWidth: Math.max(1, width / columns)
     cellHeight: root.cellSizeHeight
 
     delegate: AppGridViewDelegate {
@@ -68,7 +69,7 @@ GridView {
                 id: favoritesGrid
                 width: parent.width
                 height: root.cellSizeHeight
-                cellWidth: root.cellSizeWidth
+                cellWidth: grid.cellWidth
                 cellHeight: root.cellSizeHeight
                 clip: true
                 interactive: false
@@ -135,8 +136,8 @@ GridView {
 
     Connections {
         target: root
-        function onVisibleChanged() {
-            if (!root.visible) {
+        function onBrowserVisibleChanged() {
+            if (!root.browserVisible) {
                 grid.currentIndex = 0
                 grid.positionViewAtBeginning()
             } else {

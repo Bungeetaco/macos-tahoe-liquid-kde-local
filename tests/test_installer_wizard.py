@@ -18,6 +18,57 @@ import pytest
 import installer_choices as choices
 
 
+def test_missing_qtquick_offers_the_matching_kde_module(repo, sandbox):
+    script = """
+import sys
+from unittest.mock import patch
+from PyQt6.QtCore import QProcess
+from PyQt6.QtWidgets import QApplication, QLabel, QWidget
+from control_settings import prepare_control_views
+from wizard_window import GlassButton
+
+class Window(QWidget):
+    control_panels = {}
+    page = "wifi"
+    t = staticmethod(str)
+    label = staticmethod(QLabel)
+
+app = QApplication([])
+window = Window()
+with patch.dict(sys.modules, {"PyQt6.QtQuickWidgets": None}), \\
+     patch("control_settings.shutil.which", return_value="/usr/bin/systemsettings"):
+    prepare_control_views(window)
+for page, kcm in {"wifi": "networkmanagement", "bluetooth": "bluetooth",
+                  "battery": "powerdevilprofilesconfig", "display": "kscreen",
+                  "volume": "pulseaudio", "microphone": "pulseaudio"}.items():
+    panel = window.control_panels[page]
+    status = panel.findChild(QLabel)
+    assert status.text() == "Unavailable" and "QtQuickWidgets" in status.toolTip()
+    retry, link = panel.findChildren(GlassButton)
+    assert retry.text() == "Retry" and link.isVisibleTo(panel)
+    with patch.object(QProcess, "startDetached") as launch:
+        link.click()
+        launch.assert_called_once_with("systemsettings", ["kcm_" + kcm])
+"""
+    env = os.environ | {"QT_QPA_PLATFORM": "offscreen",
+                        "PYTHONPATH": os.pathsep.join(("src/installer", "src/scripts"))}
+    subprocess.run([sys.executable, "-c", script], cwd=repo, env=env, check=True, timeout=15)
+
+
+@pytest.mark.parametrize("width,height,scale", [(1920, 1080, "1.0"), (2560, 1440, "1.0"),
+                                              (3840, 2160, "1.25"), (2160, 4096, "1.25")])
+def test_component_scale_uses_each_active_mode(monkeypatch, width, height, scale):
+    from steps import layout
+    from types import SimpleNamespace
+    def output(name, w, h):
+        return dict(name=name, enabled=True, currentModeId="selected",
+                    modes=[dict(id="other", size=dict(width=1280, height=720)),
+                           dict(id="selected", size=dict(width=w, height=h))])
+    data = {"outputs": [output("secondary", 1920, 1080), output("primary", width, height)]}
+    monkeypatch.setattr(layout, "run_user", lambda *a, **kw: SimpleNamespace(stdout=json.dumps(data)))
+    assert layout.output_scales() == {"secondary": 1, "primary": float(scale)}
+
+
 @pytest.mark.parametrize("edition, default", [("MacTahoe", False), ("MacGoldenGate", True)])
 def test_spotlight_ai_default_and_override(monkeypatch, edition, default):
     search = {"AlwaysShowSpotlight": str(not default).lower()}
@@ -25,12 +76,19 @@ def test_spotlight_ai_default_and_override(monkeypatch, edition, default):
     monkeypatch.setattr(choices, "_appearance_kconfig", lambda name: {"Search": search})
     assert choices.smart_search_enabled() is default
     assert choices.save_spotlight(default) and "SmartSearchEnabled" not in search
-    for enabled in (True, False):
+    def save(enabled):
         search["SmartSearchEnabled"] = str(enabled).lower()
+        return True
+
+    monkeypatch.setattr(choices, "save_smart_search", save)
+    for enabled in (not default, default):
+        assert choices.save_spotlight(enabled)
         assert choices.smart_search_enabled() is enabled
+        assert search["SmartSearchEnabled"] == str(enabled).lower()
 
 
-def test_settings_sidebar_tracks_finder_transparency(repo, sandbox):
+@pytest.mark.parametrize("edition", ["MacTahoe", "MacGoldenGate"])
+def test_settings_sidebar_tracks_finder_transparency(repo, sandbox, edition):
     script = """
 import json, os
 from pathlib import Path
@@ -46,10 +104,21 @@ def save(light, dark):
     pending.write_text('[Effect-liquidglass]\\nComponentMaterials=' + json.dumps({'finder': values}) + '\\n')
     pending.replace(config / 'kwinrc')
 
+import launcher_defaults
+launcher_defaults.DEFAULTS_FILE = config / 'defaults.json'
+launcher_defaults.DEFAULTS_FILE.write_text(json.dumps({'wallpaper': os.environ['TEST_EDITION']}))
 save(0, 100)
 app = QApplication([])
-window = InstallerWindow(_make_installer_bridge(), mode='settings', section='general')
+window = InstallerWindow(_make_installer_bridge(), mode='settings')
+assert window.page == 'general' and window.section_buttons['general'].isChecked()
 window.show()
+app.processEvents()
+flat = os.environ['TEST_EDITION'] == 'MacGoldenGate'
+rect = window.sidebar.geometry()
+from PyQt6.QtCore import QPointF
+assert window.sidebar_outline().contains(QPointF(rect.topLeft()) + QPointF(1, 1)) == flat
+assert rect.top() == (0 if flat else 6)
+assert window.main_row.spacing() == (0 if flat else 4)
 def alpha():
     app.processEvents()
     rect = window.sidebar.geometry()
@@ -76,7 +145,7 @@ from PyQt6 import sip
 sip.delete(window)
 sip.delete(app)
 """
-    env = os.environ | {"QT_QPA_PLATFORM": "offscreen", "MAC_TAHOE_NO_UPDATE_CHECK": "true",
+    env = os.environ | {"TEST_EDITION": edition, "QT_QPA_PLATFORM": "offscreen", "MAC_TAHOE_NO_UPDATE_CHECK": "true",
                         "PYTHONPATH": os.pathsep.join(str(repo / "src" / name) for name in ("installer", "scripts"))}
     subprocess.run([sys.executable, "-c", script], cwd=repo, env=env, check=True, timeout=30)
 
@@ -181,13 +250,14 @@ source = home / ".local/bin/mac-tahoe-theme-switch"
 source.parent.mkdir(parents=True, exist_ok=True)
 options = {"wallpaper": "keep", "launcher": "keep", "icons": "clear", "color": "red",
            "glass_style": "official", "window_controls": "glassy", "reset_layout": False,
+           "panel": False, "install_settings": False,
            "acrylic_glass": False, "rounded_corners": False, "backdrop_blur_mix": False}
 source.write_text("INSTALLER_OPTIONS = " + repr(options) + "\\n")
 launcher_defaults.record_applied_edition(home, sys.argv[1])
 app = QApplication([])
 window = InstallerWindow(_make_installer_bridge())
 window.advance()
-for key in ("wallpaper", "launcher", "icons", "color"):
+for key in ("wallpaper", "launcher", "icons", "color", "panel", "install_settings"):
     assert window.choices[key] == options[key]
 for key in ("acrylic_glass", "rounded_corners", "backdrop_blur_mix"):
     assert window.choices[key] is True
@@ -203,11 +273,27 @@ assert window.choices["window_controls"] == ("flat" if changed else "glassy")
 
 
 @pytest.mark.parametrize("payload", [[], {"shell": "echo bad"}, {"icons": "unknown"}, {"shadows": "unknown"}, {"window_controls": "unknown"}, {"button_position": "center"}, {"glass_style": "unknown"},
-                                    {"fonts": "false"}, {"oled_interval": True},
+                                    {"fonts": "false"}, {"oled_interval": True}, {"install_settings": "true"},
+                                    {"panel_color": 123}, {"panel_color": "#ff0088ff"}, {"panel_contrast": "video"},
                                     {"oled_max_shift": 17}, {"wallpaper": "custom"}])
 def test_reject_invalid_selections_before_install(payload):
     with pytest.raises(ValueError):
         choices.validate(payload)
+
+
+def test_live_panel_preferences_take_priority_over_installer_history(sandbox):
+    path = sandbox / ".config/mactahoewidgetsrc"
+    path.write_text("[TopBar]\nContrast=bad\nColor=transparent\n")
+    assert choices.top_bar_preferences() == {"panel_color": "#ffffff", "panel_contrast": "dynamic"}
+    path.write_text("[TopBar]\nContrast=fixed\nColor=#Ff0088\n")
+    script = sandbox / ".local/bin/mac-tahoe-theme-switch"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("INSTALLER_OPTIONS = {'panel_contrast': 'theme', 'panel_color': '#000000'}\n")
+    current = choices.installed_choices()
+    assert current["panel_color"] == "#Ff0088" and current["panel_contrast"] == "fixed"
+    assert current["install_settings"] and current["panel"]
+    assert not choices.save_top_bar("panel_color", "#123")
+    assert not choices.save_top_bar("panel_contrast", "invalid")
 
 
 def test_control_previews_are_lossless_vm_crops_with_verified_hashes(repo):
@@ -481,23 +567,30 @@ assert len(options) == 2 and abs(options[0].width() - options[1].width()) <= 1
 assert options[0].x() == options[1].x() == window.body.contentsMargins().left()
 assert options[0].y() < options[1].y()
 assert all(label.pixmap().isNull() for label in window.content.findChildren(QLabel))
+swipe = window.content.findChild(CheckOption, 'choice-firefox_swipe')
+assert swipe.isEnabled() and not swipe.isChecked()
+swipe.click(); assert window.choices['firefox_swipe']
 options[1].click(); assert not window.choices['firefox']
+assert not swipe.isEnabled() and not window.choices['firefox_swipe']
 from wizard_window import SettingsSwitch
 window.page = 'boot'; window.render(); app.processEvents()
-boot = window.content.findChild(SettingsSwitch, 'choice-plymouth')
-preview = window.content.findChild(QLabel, 'bootAnimationPreview')
-size = preview.pixmap().deviceIndependentSize()
-assert (size.width(), size.height()) == (80, 80)
-assert preview.pixmap().toImage().pixelColor(0, 0).alpha() == 0
-assert preview.geometry().right() < boot.geometry().left()
-assert boot.isChecked() == window.choices['plymouth']
-initial = boot.isChecked()
-boot.click(); assert window.choices['plymouth'] is not initial
+from wizard_window import AppearanceSample
+tiles = window.content.findChildren(AppearanceSample)
+from boot_icons import LABELS
+assert len(tiles) == len(LABELS)
+assert window.content.findChild(AppearanceSample, 'choice-boot_icon-apple').isChecked()
+for choice in ('keep', 'auto', 'debian', 'apple'):
+    tile = window.content.findChild(AppearanceSample, 'choice-boot_icon-' + choice)
+    assert not tile.icon().isNull()
+    tile.click()
+    assert tile.isChecked() and window.choices['plymouth'] == (choice != 'keep')
+    if choice != 'keep':
+        assert window.choices['boot_icon'] == choice
 window.page = 'launcher'; window.render(); app.processEvents()
 toggle = window.content.findChild(SettingsSwitch, 'choice-always_show_spotlight')
 preview = window.content.findChild(QLabel, 'spotlightPreview')
 initial = toggle.isChecked()
-prompts = (window.t("Spotlight Search"), window.t("Search or Ask"))
+prompts = (window.t("Applications"), window.t("Search or Ask"))
 assert preview.text() == prompts[initial] and not toggle.icon().isNull()
 toggle.setFocus(); QTest.keyClick(toggle, Qt.Key.Key_Space); app.processEvents()
 assert window.choices['always_show_spotlight'] is not initial
@@ -658,6 +751,12 @@ original_size = window.size()
 window.showMinimized()
 bridge._running = False; bridge.finished.emit(0); app.processEvents()
 assert window.page == 'done' and window.isVisible()
+assert window.content.findChild(QPushButton, 'shareInstallationLog').isVisible()
+switch = window.content.findChild(QCheckBox, 'choice-liquid_menu_settings')
+switch.click()
+assert not installer_choices.liquid_menu_settings()
+switch.click()
+assert installer_choices.liquid_menu_settings()
 assert not (window.isMaximized() or window.isMinimized() or window.isFullScreen())
 assert window.size() == original_size
 assert not window.transition_screens
@@ -665,6 +764,12 @@ window.page = 'uninstall'; window.render(); window.advance()
 assert calls[-1][0] == 'uninstall' and window.page == 'progress'
 bridge._running = False; bridge.finished.emit(1)
 assert window.page == 'error'
+from PyQt6.QtCore import QTimer
+from PyQt6.QtWidgets import QDialogButtonBox, QPlainTextEdit
+app.clipboard().setText('previous clipboard')
+QTimer.singleShot(0, lambda: app.activeModalWidget().reject())
+window.content.findChild(QPushButton, 'shareInstallationLog').click()
+assert app.clipboard().text() == 'previous clipboard'
 window.advance()
 assert calls[-1][0] == 'uninstall'
 bridge.runningChanged.emit()
@@ -852,7 +957,7 @@ assert window.page == 'material-editor' and not window.next.isVisible()
 component = window.content.findChild(QComboBox, 'materialComponent')
 preset = window.content.findChild(QComboBox, 'materialPreset')
 assert [component.itemData(i) for i in range(component.count())] == [
-    'general', 'finder', 'menus', 'control-center', 'apps', 'dock',
+    'general', 'finder', 'menus', 'control-center', 'apps', 'search', 'dock',
 ]
 preset.setCurrentIndex(1)
 component.setCurrentIndex(component.findData('dock'))
@@ -997,6 +1102,32 @@ for section in INSTALL_FLOW[1:]:
         assert window.scroll.verticalScrollBar().maximum() == 0, section
         window.resize(window.minimumSize()); app.processEvents()
     if section == 'desktop':
+        switch = window.content.findChild(QCheckBox, 'choice-liquid_menu_settings')
+        recents = window.content.findChild(QCheckBox, 'choice-dock_show_recents')
+        panel = window.content.findChild(CheckOption, 'choice-panel')
+        settings = window.content.findChild(CheckOption, 'choice-install_settings')
+        contrast = window.content.findChild(QComboBox, 'panel-contrast')
+        assert window.content.findChild(QPushButton, 'panel-color') is None
+        assert [contrast.itemText(i) for i in range(contrast.count())] == [
+            'Adaptar al fondo', 'Seguir el tema', 'Blanco', 'Negro']
+        panel.click()
+        assert not contrast.isEnabled() and settings.isChecked() and switch.isEnabled()
+        panel.click()
+        settings.click()
+        assert not switch.isEnabled() and panel.isChecked() and contrast.isEnabled()
+        settings.click()
+        for mode in ('theme', '#ffffff', '#000000', 'dynamic'):
+            contrast.setCurrentIndex(contrast.findData(mode))
+            contrast.activated.emit(contrast.currentIndex())
+            assert window.choices['panel_contrast'] == ('fixed' if mode.startswith('#') else mode)
+            if mode.startswith('#'):
+                assert window.choices['panel_color'] == mode
+        assert installer_choices.top_bar_preferences()['panel_contrast'] == 'dynamic'
+        assert switch.mapTo(window, QPoint()).x() == recents.mapTo(window, QPoint()).x()
+        assert switch.width() == recents.width()
+        switch.click()
+        assert not window.choices['liquid_menu_settings'] and installer_choices.liquid_menu_settings()
+        switch.click()
         assert set(window.panel_frames) == {'wallpaper', 'layout'}
 assert 'widget_setup' in INSTALL_FLOW
 assert not scrollable_steps.intersection({'theme', 'window_details', 'startup', 'summary'}), scrollable_steps
@@ -1005,14 +1136,14 @@ assert window.page == 'startup' and set(window.panel_frames) == {'boot', 'oled'}
 def reopen_from_completion(old):
     old.next.click()
     assert not old.isVisible() and not old.settings_mode and old.page == 'done'
-    installer_choices.installed_choices = lambda: dict(old.choices)
+    installer_choices.installed_choices = lambda **kwargs: dict(old.choices)
     new = InstallerWindow(bridge, mode='settings', section=old.reopen_settings_section)
     new.show(); app.processEvents()
     return new
 
 window.page = 'done'; window.render()
 window = reopen_from_completion(window)
-assert window.page == 'theme'
+assert window.page == 'general'
 assert window.sidebar.isVisible() and not window.dots.isVisible()
 assert list(window.section_buttons)[:6] == ['wifi', 'bluetooth', 'sharing', 'battery', 'general', 'theme']
 assert window.section_buttons['dock_bar'].text() == 'Dock'
@@ -1034,8 +1165,31 @@ def apply_widget(kind, identifier, changes):
     widgets[kind][identifier] = widgets[kind][identifier] | changes
     return widgets[kind][identifier]
 plasmoid_settings.apply = apply_widget
+saved = []
+save_top_bar = installer_choices.save_top_bar
+installer_choices.save_top_bar = lambda key, value: saved.append((key, value)) or True
+read_top_bar = installer_choices.top_bar_preferences
+installer_choices.top_bar_preferences = lambda: dict(panel_contrast='fixed', panel_color='#146ad8')
+window.refresh_panel_contrast()
 window.navigate_settings('dock_bar')
 QTest.qWait(50)
+contrast = window.content.findChild(QComboBox, 'panel-contrast')
+assert contrast.count() == 4 and contrast.currentIndex() == -1
+assert contrast.placeholderText() == '#146AD8' and not saved
+for mode in ('#000000', '#ffffff', 'theme', 'dynamic'):
+    contrast.setCurrentIndex(contrast.findData(mode))
+    contrast.activated.emit(contrast.currentIndex())
+    assert saved[-1] == ('panel_contrast', 'fixed' if mode.startswith('#') else mode)
+    if mode.startswith('#'):
+        assert saved[-2] == ('panel_color', mode)
+    for key in ('panel_color', 'panel_contrast'):
+        assert window.settings_baseline[key] == window.choices[key]
+installer_choices.top_bar_preferences = lambda: dict(panel_contrast='fixed', panel_color='#FFFFFF')
+window.refresh_panel_contrast()
+assert contrast.currentData() == '#ffffff' and 'panel_contrast' not in window.pending_components()
+installer_choices.top_bar_preferences = read_top_bar
+installer_choices.save_top_bar = save_top_bar
+window.refresh_panel_contrast()
 assert window.content.findChild(QTabBar, 'dockTabs') is None
 assert len(window.content.findChildren(QFrame, 'settingsOptionPanel')) == 5
 captions = [label.text() for label in window.content.findChildren(QLabel)]
@@ -1096,14 +1250,21 @@ window.section_buttons['general'].click()
 assert update_requests == ['general']
 badge = window.content.findChild(QLabel, 'general-update-count')
 assert badge.isHidden()
-bridge.updateChecked.emit({'reachable': True, 'available': True, 'latest': 'v1.0.0'})
-assert badge.isVisible() and badge.text() == window.locale().toString(1)
+bridge.updateChecked.emit({'reachable': True, 'available': True, 'latest': 'v1.0.0', 'update_count': 2})
+assert badge.isVisible() and badge.text() == window.locale().toString(2)
 window.render()
 assert update_requests == ['general']
-assert len(window.content.findChildren(QFrame, 'settingsOptionPanel')) == 3
+assert len(window.content.findChildren(QFrame, 'settingsOptionPanel')) == 4
 assert 'support' not in window.section_buttons
 general_links = {button.objectName(): button for button in window.content.findChildren(QPushButton)}
-assert set(general_links) == {'general-applications', 'general-updates', 'general-report'}
+assert set(general_links) == {'general-applications', 'general-updates', 'general-report', 'general-kde-settings'}
+toggle = window.content.findChild(QCheckBox, 'choice-liquid_menu_settings')
+assert toggle.isChecked()
+toggle.click()
+assert not installer_choices.liquid_menu_settings()
+assert not toggle.isChecked()
+toggle.click()
+assert installer_choices.liquid_menu_settings()
 assert general_links['general-applications'].parentWidget().findChild(QComboBox, 'languageSelector')
 assert general_links['general-updates'].parentWidget() is general_links['general-report'].parentWidget()
 assert general_links['general-updates'].y() < general_links['general-report'].y()
@@ -1120,7 +1281,18 @@ open_url = QDesktopServices.openUrl
 reported = []
 QDesktopServices.openUrl = lambda url: reported.append(url.toString()) or True
 try:
+    bridge._append_log(str(Path.home() / 'sample') + ' diagnostics')
+    def review_report():
+        dialog = app.activeModalWidget()
+        editor = dialog.findChild(QPlainTextEdit)
+        assert '~/sample diagnostics' in editor.toPlainText()
+        assert 'Kernel:' in editor.toPlainText()
+        editor.setPlainText('Reviewed log')
+        buttons = dialog.findChild(QDialogButtonBox)
+        next(b for b in buttons.buttons() if buttons.buttonRole(b) == QDialogButtonBox.ButtonRole.AcceptRole).click()
+    QTimer.singleShot(0, review_report)
     window.content.findChild(QPushButton, 'general-report').click()
+    assert app.clipboard().text() == 'Reviewed log'
 finally:
     QDesktopServices.openUrl = open_url
 assert reported == [f'https://github.com/lestercorderomurillo/macos-{window.asset_edition}-liquid-kde/issues/new']
@@ -1141,6 +1313,38 @@ for value in ("experimental", "recommended") * 8:
     QTest.mouseClick(window.channel_selector, Qt.MouseButton.LeftButton)
     QTest.qWait(20)
     assert release_updates.channel() == value and not window.checking_updates
+
+def assert_update_card(status):
+    assert window.settings_title.text() == ''
+    assert window.windowTitle() == f'{window.edition} {window.t("Settings")}'
+    card = window.body.itemAt(0).widget()
+    assert card.objectName() == 'settingsOptionPanel'
+    assert [label.text() for label in card.findChildren(QLabel)][:2] == [
+        f'{window.edition} (0.99.0)', window.t(status)]
+
+bridge.updateInstaller = lambda: None
+panel = window.update_action.parentWidget()
+app.processEvents()
+compact_height = panel.height()
+releases = [{'version': f'0.{n}.0', 'summary': 'Long release note ' * 12} for n in range(99, 89, -1)]
+releases[1]['summary'] = ''
+bridge.updateChecked.emit({'reachable': True, 'available': True, 'latest': 'v0.99.0', 'missing_releases': releases})
+QTest.qWait(50)
+assert window.update_note.text().splitlines() == [r['summary'] for r in releases if r['summary']]
+assert panel.height() > compact_height
+assert window.update_note.height() >= window.update_note.heightForWidth(window.update_note.width())
+window.update_action.click()
+assert window.updating and window.page == 'updates'
+assert_update_card('Updating…')
+bridge.settingsUpdateFinished.emit('Test download ended')
+assert window.settings_title.text() == window.t('Software Update')
+window.open_settings_operation('summary', reinstall=True, update_version='0.99.0')
+assert_update_card('Applying these changes may reinstall components and restart Plasma.')
+next(button for button in window.content.findChildren(QPushButton)
+     if button.text() == window.t('Cancel')).click()
+QTest.qWait(20)
+assert window.page == 'updates' and window.settings_title.text() == window.t('Software Update')
+
 # The offscreen platform has no window manager to restore popup focus.
 window.activateWindow(); app.processEvents()
 window.navigate_settings('desktop')
@@ -1168,12 +1372,43 @@ timer.click()
 window.navigate_settings('applications')
 QTest.qWait(50)
 assert set(window.panel_frames) == {'files', 'firefox', 'boot'}
+import search_shortcuts
+from PyQt6.QtGui import QKeySequence
+from wizard_window import LauncherShortcutEdit, ShortcutButton
+spotlight, siri = search_shortcuts.SPOTLIGHT, search_shortcuts.SIRI
+keys = {spotlight: [QKeySequence('Alt+Space'), QKeySequence('Meta+Alt+Space')], siri: []}
+search_shortcuts.actions = lambda: {name: name for name in keys}
+search_shortcuts._keys = keys.__getitem__
+search_shortcuts._write = keys.__setitem__
+search_shortcuts._call = lambda method, *args: method == 'globalShortcutAvailable'
+window.content.findChild(QPushButton, 'applications-spotlight').click()
+assert window.page == 'spotlight'
+def shortcut(action, index=0):
+    return window.content.findChild(ShortcutButton, f'{action}-{index}')
+assert shortcut(spotlight).keySequence() == QKeySequence('Alt+Space')
+assert shortcut(siri).keySequence().isEmpty()
+def respond_shortcut(role):
+    dialog = app.activeModalWidget()
+    editor = dialog.findChild(LauncherShortcutEdit)
+    editor._finish_recording()
+    editor.setKeySequence(QKeySequence('Meta+Space'))
+    buttons = dialog.findChild(QDialogButtonBox)
+    next(b for b in buttons.buttons() if buttons.buttonRole(b) == role).click()
+for role in (QDialogButtonBox.ButtonRole.RejectRole, QDialogButtonBox.ButtonRole.AcceptRole):
+    QTimer.singleShot(30, lambda: respond_shortcut(role))
+    shortcut(spotlight).click()
+    expected = 'Alt+Space' if role == QDialogButtonBox.ButtonRole.RejectRole else 'Meta+Space'
+    assert shortcut(spotlight).keySequence() == QKeySequence(expected)
+    assert shortcut(spotlight, 1).keySequence() == QKeySequence('Meta+Alt+Space')
+    assert shortcut(siri).keySequence().isEmpty()
+    window.activateWindow()  # Restore focus after each offscreen dialog.
+    app.processEvents()
 window.section_buttons['siri'].click()
 assert window.page == 'siri' and not window.panel_frames
 assistant_cards = window.content.findChildren(QFrame, 'settingsOptionPanel')
 assert len(assistant_cards) == 1
 assistant = assistant_cards[0]
-assert len(assistant.findChildren(SettingsSwitch)) == 1
+assert not assistant.findChildren(SettingsSwitch)
 explanation = window.t('Spotlight uses your local model to answer the questions and follow-ups you submit.')
 assert any(label.text() == explanation for label in assistant.findChildren(QLabel, 'detail'))
 server = assistant.findChild(QComboBox, 'local-ai-server')
@@ -1238,14 +1473,18 @@ window.refresh_settings_appearance()
 assert window.choices['appearance'] == 'light'
 window.update_choice('fonts', not window.settings_baseline['fonts'])
 assert window.settings_review.text() == 'Aplicar'
+card_height = window.panel_frames['appearance'].sizeHint().height()
 window.select('appearance', 'dark')
 assert window.appearance_process is not None and window.choices['appearance'] == 'light'
+assert not window.panel_frames['glass_style'].isEnabled()
+assert window.panel_frames['appearance'].sizeHint().height() == card_height
 assert window.settings_review.text() == 'Aplicar'
 for _ in range(100):
     if window.appearance_process is None:
         break
     QTest.qWait(10)
 assert window.choices['appearance'] == 'dark' and not window.appearance_error
+assert window.panel_frames['glass_style'].isEnabled()
 assert window.settings_mode and window.page == 'theme'
 # Inspect the painted sidebar: Qt can cache stale stylesheet colors even
 # when the application's highlight palette already contains the new accent.

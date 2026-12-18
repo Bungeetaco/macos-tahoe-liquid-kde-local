@@ -16,35 +16,45 @@ import org.kde.kirigami as Kirigami
 Window {
 	id: root
 	title: "mttkde-apps"
-	property bool floatingSearch: false
+	readonly property bool floatingSearch: fromSpotlight && smartSearch
+    readonly property bool browserVisible: visible || (floatingSearch && !!kicker.spotlightWindow?.visible)
+    readonly property alias browserMenuOpen: main.menuOpen
     property bool smartSearch: false
     property bool fromSpotlight: false
     readonly property bool goldenGateEdition: main.goldenGateEdition
     readonly property alias clipboardMode: main.clipboardMode
     property alias browserQuery: main.searchText
+    readonly property alias spotlightMenuOpen: main.spotlightMenuOpen
     readonly property alias browserKeyTarget: main.browserKeyTarget
-    function openBrowser(clipboard) {
-        main.showClipboard(clipboard);
+    function openBrowser(category) {
+        main.selectCategory(category);
     }
 	property Item dockAnchor
 	readonly property NativeGlass.GlassSettings glassSettings: NativeGlass.GlassSettings {
 		component: "apps"
 		window: root
-		frameSource: main.smartSurface ? "dialogs/launcher-smart-apps" : "dialogs/launcher-apps"
+		frameSource: "dialogs/launcher-apps"
 	}
 
 	objectName: "popupWindow"
     color: "transparent"
     flags: Qt.Dialog | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    readonly property int popupWidth: Math.max(1, Math.min(fs.preferredWidth, workArea.width - (fromSpotlight ? 32 : 0)))
-    readonly property int popupHeight: Math.max(1, Math.min(fs.preferredHeight, fromSpotlight
-        ? kicker.searchHeightLimit - searchSpace : Math.min(gridHeight, workArea.height - searchSpace)))
+    readonly property int popupWidth: Math.max(1, Math.min(Math.round(fs.preferredWidth * kicker.interfaceScale), workArea.width - (fromSpotlight ? 32 : 0)))
+    readonly property int popupHeight: Math.max(1, Math.min(Math.round(fs.preferredHeight * kicker.interfaceScale), fromSpotlight
+        ? kicker.searchHeightLimit : Math.min(gridHeight, workArea.height)))
 
-    minimumWidth: popupWidth
-    maximumWidth: popupWidth
+    property int frameWidth: popupWidth
+    Behavior on frameWidth {
+        enabled: root.visible
+        NumberAnimation { id: widthResize; duration: kicker.switchDuration; easing.type: Easing.InOutCubic }
+    }
+    readonly property bool pageResizing: widthResize.running || width !== popupWidth
+
+    minimumWidth: frameWidth
+    maximumWidth: frameWidth
     minimumHeight: popupHeight
     maximumHeight: popupHeight
-    width: popupWidth
+    width: frameWidth
     height: popupHeight
 
 	function checkDismissal() {
@@ -82,25 +92,37 @@ Window {
 		}
 	}
 	readonly property int iconSize: Math.min(cellSizeWidth, Math.round(configuredIconSize * 70 / 64))
-	readonly property int columns: Math.max(1, Math.min(8, Plasmoid.configuration.numberColumns))
+    readonly property int columns: Math.max(1, Math.min(8, Plasmoid.configuration.numberColumns))
+    readonly property real applicationsWidth: Math.min(kicker.availableLauncherWidth, cellSizeWidth * columns + gridFramePadding)
+    readonly property real compactWidth: Math.min(520, applicationsWidth)
 	// Compress the column pitch when the preferred grid would exceed the available screen.
 	readonly property int cellSizeWidth: {
-		const pitch = Math.round(configuredIconSize * 115 / 64);
-		const available = workArea.width - (fromSpotlight ? 32 : 0) - gridFramePadding;
+		// Small icons still need the standard column width for two-line captions.
+		const pitch = Math.round(Math.max(64, configuredIconSize) * 115 / 64);
+		const available = kicker.availableLauncherWidth - gridFramePadding;
 		return available > 0 ? Math.max(1, Math.min(pitch, Math.floor(available / columns))) : pitch;
 	}
-	readonly property int gridFramePadding: 39
-	readonly property int cellSizeHeight: Math.round(configuredIconSize * 102 / 64)
+	readonly property int gridFramePadding: 2 * kicker.categorySideInset
+	readonly property real gridIconTop: main.detachedSearch || main.tahoeStyle ? Kirigami.Units.smallSpacing : Math.max(Kirigami.Units.smallSpacing, 2 * highlightItemSvg.margins.top)
+	readonly property real gridCaptionGap: main.tahoeStyle ? 3 : Kirigami.Units.largeSpacing * 1.2
+	readonly property int gridCaptionBottom: 2 * Kirigami.Units.smallSpacing
+	FontMetrics {
+		id: captionMetrics
+		font.family: main.textFont
+		font.pointSize: main.appTextSize
+		font.weight: main.detachedSearch || main.tahoeStyle ? Font.Medium : 650
+	}
+	readonly property int cellSizeHeight: Math.max(Math.round(configuredIconSize * 102 / 64),
+		Math.ceil(gridIconTop + iconSize + gridCaptionGap + 2 * captionMetrics.height + gridCaptionBottom))
 	property int rows: Math.max(1, Math.min(8, plasmoid.configuration.numberOfRows))
 	
 	property bool openingSearchFocus: false
 	onActiveChanged: {
-		if (active && openingSearchFocus) Qt.callLater(main.focusSearch);
+		if (active && (floatingSearch || openingSearchFocus)) Qt.callLater(main.focusSearch);
 	}
 	onVisibleChanged: {
 		openingSearchFocus = visible;
 		if (!visible) {
-			main.closeSearchPopup();
             const closeSearch = fromSpotlight && kicker.spotlightWindow?.browsing;
             fromSpotlight = false;
             if (closeSearch) kicker.spotlightWindow.visible = false;
@@ -113,7 +135,7 @@ Window {
 	}
 
     function syncPopupSize() {
-        if (width !== popupWidth) width = popupWidth;
+        if (width !== frameWidth) width = frameWidth;
         if (height !== popupHeight) height = popupHeight;
         reposition();
     }
@@ -123,7 +145,8 @@ Window {
     onWidthChanged: Qt.callLater(syncPopupSize)
 
 	function toggle() {
-		root.visible = false;
+        if (floatingSearch) kicker.spotlightWindow.visible = false;
+        else root.visible = false;
 	}
 
 	function reset() {
@@ -131,20 +154,18 @@ Window {
 	}
 
     readonly property rect workArea: kicker.workArea
-    readonly property int searchSpace: main.smartSurface ? kicker.spotlightWindow.barHeight + main.searchPopupGap : main.detachedSearch ? main.searchPopupHeight + main.searchPopupGap : 0
-    readonly property int gridHeight: rows * cellSizeHeight + Math.round(configuredIconSize / 2)
-        + (floatingSearch ? 80 : 137)
+    readonly property int gridHeight: Math.round(kicker.interfaceScale * (rows * cellSizeHeight + Math.round(configuredIconSize / 2)
+        + (floatingSearch ? 80 : 137)))
     onWorkAreaChanged: if (visible) Qt.callLater(reposition)
     onFromSpotlightChanged: if (visible) Qt.callLater(reposition)
 
 	function popupPosition(width) {
         if (fromSpotlight) {
-            if (main.smartSurface) return kicker.spotlightWindow.browserPanelPosition(width, main.searchPopupGap);
             return Qt.point(Math.round(kicker.searchAnchor.x - width / 2), kicker.searchAnchor.y);
         }
         // Keep the dock search field at its normal Apps position, even when
         // the clipboard has only one row or its history grows while visible.
-        const height = Math.min(workArea.height, gridHeight + searchSpace);
+        const height = Math.min(workArea.height, gridHeight);
 		const anchor = dockAnchor || kicker;
         const screen = kicker.screenGeometry.width > 0 ? kicker.screenGeometry : workArea;
 
@@ -159,12 +180,11 @@ Window {
 		var x = offset;
 		var y = screen.height - height - offset;
 		var horizMidPoint = screen.x + (screen.width / 2);
-		var vertMidPoint = screen.y + (screen.height / 2);
-		var appletTopLeft = anchor.mapToGlobal(0, 0);
 
 		if (Plasmoid.configuration.launcherPosition != 0){
 			x = horizMidPoint - width / 2;
 		} else {
+            const appletTopLeft = anchor.mapToGlobal(0, 0);
 			x = (appletTopLeft.x < horizMidPoint) ? screen.x : (screen.x + screen.width) - width;
 			if (Plasmoid.configuration.floating) {
 				if (appletTopLeft.x < horizMidPoint) {
@@ -193,24 +213,23 @@ Window {
 				y = screen.y + screen.height - anchor.height - height - panelSvg.margins.top - offset * 2.5;
 			}
 		} else {
-			y = vertMidPoint - height / 2
+			y = workArea.y + (workArea.height - height) / 2
 		}
 
 		const left = Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width));
 		const top = Math.max(workArea.y, Math.min(y, workArea.y + workArea.height - height));
-		return Qt.point(Math.round(left), Math.round(top + searchSpace));
+		return Qt.point(Math.round(left), Math.round(top));
 	}
 
 	FocusScope {
 		id: fs
 		focus: true
-		// The seven-column reference frame is 844 logical pixels wide.
-        readonly property int preferredWidth: root.fromSpotlight && main.clipboardMode ? (main.detachedSearch ? 520 : 640) : root.cellSizeWidth * root.columns + root.gridFramePadding
-        readonly property int preferredHeight: main.clipboardMode
-            ? (main.detachedSearch ? 490 : main.inlineSearchHeight + 30
-                + Math.max(68, Math.min(8, main.clipboard.entries.length) * Math.round(main.textSize * 5.2)))
-            : root.gridHeight
-        anchors.fill: parent
+        readonly property real preferredWidth: main.category === MainView.Applications ? root.applicationsWidth : root.compactWidth
+        readonly property int preferredHeight: root.gridHeight / kicker.interfaceScale
+        width: root.width / kicker.interfaceScale
+        height: root.height / kicker.interfaceScale
+        transformOrigin: Item.TopLeft
+        scale: kicker.interfaceScale
 		// We want the MainView to have an uniform margin through different plasma themes
 		property real innerPadding: 15
 
@@ -220,11 +239,6 @@ Window {
             anchors.fill: parent
             z: -1
             imagePath: "dialogs/background"
-            SiriFrameTint {
-                visible: main.smartSurface
-                anchors.fill: parent
-                radius: Math.min(44, width / 2, height / 2)
-            }
         }
 
 		Item {
@@ -233,9 +247,12 @@ Window {
 
 			MainView {
 				id: main
-				width: mainItem.width - fs.innerPadding
-				height: mainItem.height - fs.innerPadding * (main.tahoeStyle ? 1 : 2)
-				x: fs.innerPadding
+				parent: root.floatingSearch ? kicker.spotlightWindow.browserContent : mainItem
+                // The glass frame interpolates independently. Lay out the incoming
+                // page once at its destination size while its contents are faded out.
+                width: Math.max(0, root.popupWidth / kicker.interfaceScale - 2 * x)
+				height: Math.max(0, parent.height - fs.innerPadding - (root.floatingSearch ? y : 0))
+				x: kicker.categorySideInset
 				y: main.smartSurface && !main.clipboardMode ? kicker.siriCategoryTopInset : main.detachedSearch && !main.clipboardMode ? kicker.categoryTopInset : main.tahoeStyle ? 8 : fs.innerPadding
 			}
 		}

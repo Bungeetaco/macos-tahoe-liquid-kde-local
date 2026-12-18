@@ -24,6 +24,7 @@
   <a href="README.ja.md" lang="ja" hreflang="ja">🇯🇵 日本語</a> ·
   <a href="README.ko.md" lang="ko" hreflang="ko" aria-current="page">🇰🇷 한국어</a> ·
   <a href="README.ru.md" lang="ru" hreflang="ru">🇷🇺 Русский</a> ·
+  <a href="README.uk.md" lang="uk" hreflang="uk">🇺🇦 Українська</a> ·
   <a href="README.ar.md" lang="ar" hreflang="ar">🇸🇦 العربية</a> ·
   <a href="README.hi.md" lang="hi" hreflang="hi">🇮🇳 हिन्दी</a> ·
   <a href="README.nl.md" lang="nl" hreflang="nl">🇳🇱 Nederlands</a> ·
@@ -70,16 +71,28 @@
 ### 데모
 
 <p align="center">
-  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-3150d80e3a5b.webp" alt="Iridescence 배경화면과 Liquid Glass 미리보기가 보이는 Golden Gate 모양 설정" width="1092">
+  <img src="src/screenshots/previews/golden-gate-iridescence-appearance-c772e6c09be4.gif" alt="Iridescence 배경화면과 Liquid Glass 미리보기가 보이는 Golden Gate 모양 설정 및 열린 제어 센터" width="1092">
 </p>
 
 <p align="center">
-  <img src="src/screenshots/previews/tahoe-installer-1a53a29a99d6.gif" alt="시작 화면부터 설치 요약까지의 Tahoe 설치 프로그램" width="1000">
+  <img src="src/screenshots/previews/tahoe-dock-settings-53fdcbb9826b.gif" alt="Dock" width="1000">
 </p>
 
 <br>
 
 **Alt+Space**를 눌러 Spotlight를 열거나 메뉴 막대의 Spotlight와 Search or Ask를 사용하세요.
+
+### 테마 업데이트
+
+Apple 메뉴에서 **시스템 설정…** → **일반** → **소프트웨어 업데이트** 순서로 이동하고 **업데이트 확인** 버튼을 누르세요. 업데이트가 있으면 **지금 업데이트** 버튼을 누르세요.
+
+![소프트웨어 업데이트](src/screenshots/previews/software-update-1b8584e1bfbd.png)
+
+이 예시에서 **Up to date**는 선택한 채널의 최신 테마가 설치되어 있다는 뜻입니다.
+
+기존 KDE 설정을 열려면 **시스템 설정…** → **일반** → **KDE 시스템 설정 열기** 순서로 이동하세요.
+
+Plasma가 계속 다시 시작되면 **일반 → 버그 신고**에서 최근 이벤트를 확인하세요. 첫 이벤트가 기록되면 바탕 화면에서 `crash_logs/plasma-events.log`를 여세요. 설정이 열리지 않으면 터미널에서 `~/.local/bin/mac-tahoe-theme-switch logs`를 실행하세요. 테마는 최대 4 KiB의 로그를 이 컴퓨터에만 저장합니다. 공유할 내용은 직접 선택할 수 있습니다.
 
 <br>
 
@@ -156,6 +169,14 @@
   <a href="https://github.com/hmmh-diz"><img src="src/screenshots/contributors/hmmh-diz-d0799927093a.svg" width="40" height="40" alt="@hmmh-diz" title="@hmmh-diz"></a>
   <a href="https://github.com/TejasLamba2006"><img src="src/screenshots/contributors/TejasLamba2006-437a2fdaa744.svg" width="40" height="40" alt="@TejasLamba2006" title="@TejasLamba2006"></a>
   <a href="https://github.com/Windows-10X"><img src="src/screenshots/contributors/Windows-10X-d735c1af34a7.svg" width="40" height="40" alt="@Windows-10X" title="@Windows-10X"></a>
+  <a href="https://github.com/bytedump"><img src="src/screenshots/contributors/bytedump-5f3a30282b0a.svg" width="40" height="40" alt="@bytedump" title="@bytedump"></a>
+  <a href="https://github.com/ElequacityStudios"><img src="src/screenshots/contributors/ElequacityStudios-617a0307e96d.svg" width="40" height="40" alt="@ElequacityStudios" title="@ElequacityStudios"></a>
+  <a href="https://github.com/Nathanuhhu"><img src="src/screenshots/contributors/Nathanuhhu-023715d195be.svg" width="40" height="40" alt="@Nathanuhhu" title="@Nathanuhhu"></a>
+  <a href="https://github.com/newmarketcode-netizen"><img src="src/screenshots/contributors/newmarketcode-netizen-b0c770ae1519.svg" width="40" height="40" alt="@newmarketcode-netizen" title="@newmarketcode-netizen"></a>
+  <a href="https://github.com/gwelober"><img src="src/screenshots/contributors/gwelober-034d52bbb16c.svg" width="40" height="40" alt="@gwelober" title="@gwelober"></a>
+  <a href="https://github.com/kirollosmedhat000"><img src="src/screenshots/contributors/kirollosmedhat000-d04cda55ff25.svg" width="40" height="40" alt="@kirollosmedhat000" title="@kirollosmedhat000"></a>
+  <a href="https://github.com/nevernight1337-dev"><img src="src/screenshots/contributors/nevernight1337-dev-d11fb9c4842b.svg" width="40" height="40" alt="@nevernight1337-dev" title="@nevernight1337-dev"></a>
+  <a href="https://github.com/Tony-YYC"><img src="src/screenshots/contributors/Tony-YYC-f6ef953b476a.svg" width="40" height="40" alt="@Tony-YYC" title="@Tony-YYC"></a>
 </p>
 
 <br>
@@ -170,7 +191,7 @@
 - **데스크톱 위젯:** 데스크톱에 묶인 액체 유리 위젯을 추가하고 정리하십시오.
 - **통지:** 유리판과 그룹화된 역사, 앱이 지원하는 빠른 행동과 응답을 제공합니다.
 - **클리프보드 역사:** 복사된 텍스트와 이미지들을 찾아서 재사용하고, 보관하고 싶은 항목을 핑링하세요.
-- **응용 프로그램 통합:** 나우틸루스에서 검색어 스타일의 브라우징, GTK 메뉴 통합 및 프로필 백업으로 파이어폭스 테마
+- **응용 프로그램 통합:** 나우틸루스에서 검색어 스타일의 브라우징, GTK 메뉴 통합 및 프로필 백업으로 파이어폭스 테마 나우틸루스와 설정에서는 모서리가 둥근 사이드바와 창 가장자리 사이에 여백이 있습니다.
 - **시스템 정보 및 시작:** 테마 시스템 정보 창과 선택적으로 일치하는 부트 스프래시
 - **설치 및 복구:** 설치 중지 시 복원될 수 있는 템스 자산, 업데이트 및 설정 백업을 묶어있는 그래픽 설치 프로그램
 - **언어:** 설정에서 설치 언어를 선택하십시오. 플라즈마 위젯은 데스크톱 언어를 따라합니다.
@@ -207,6 +228,7 @@ Git 작업 사본과 로컬 변경 사항을 유지하면서 디스크 공간을
 | 🇫🇷 Français | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
 | 🇮🇹 Italiano | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
 | 🇷🇺 Русский | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
+| 🇺🇦 우크라이나어 | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
 | 🇯🇵 日本語 | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
 | 🇰🇷 한국어 | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
 | 🇸🇦 العربية | ![사용 가능](https://img.shields.io/badge/Available-1A7F37) |
@@ -271,21 +293,7 @@ mac-tahoe-oled-care status
 
 `./vm debian` 공식적인 데비안 테스트 (포키) 클라우드 이미지를 사용하고, SHA-512 체크섬을 확인하고, 플라즈마 데스크톱을 제공합니다. 로그인 `tester` 비밀번호 `tester`[중고] SSH는 `127.0.0.1:2232`. 설치 프로그램은 글쓰기 가능한 게스트 복사본에서 열립니다 `/home/tester/macos-tahoe-liquid-kde`[중고] 호스트 저장소는 읽기 전용으로 설치되어 있습니다. 사용 `./vm debian --clean` 일회용 손님을 처음부터 다시 만들 수 있게 해주는 거죠.
 
-이 테이블의 11개의 배포 모두 실시간 VM 자격증을 통과했습니다. 검토된 스크린샷과 테스트 결과를 위한 상태 배지를 선택하십시오.
-
-| | 이름 | 상태 |
-|:--:|------|---------|
-| <img src="https://cdn.simpleicons.org/cachyos" alt="CachyOS" width="22"> | CachyOS | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#cachyos) |
-| <img src="https://cdn.simpleicons.org/archlinux" alt="Arch Linux" width="22"> | Arch Linux | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#arch) |
-| <img src="https://cdn.simpleicons.org/endeavouros" alt="EndeavourOS" width="22"> | EndeavourOS | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#endeavouros) |
-| <img src="https://cdn.simpleicons.org/fedora" alt="Fedora" width="22"> | Fedora | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#fedora) |
-| <img src="https://cdn.simpleicons.org/manjaro" alt="Manjaro" width="22"> | Manjaro | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#manjaro) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Artix Linux (OpenRC) | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#artix) |
-| <img src="https://cdn.simpleicons.org/linux" alt="Linux" width="22"> | Garuda Linux | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#garuda) |
-| <img src="https://cdn.simpleicons.org/nobaralinux" alt="Nobara" width="22"> | Nobara | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#nobara) |
-| <img src="https://cdn.simpleicons.org/opensuse" alt="openSUSE" width="22"> | openSUSE Tumbleweed | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#opensuse) |
-| <img src="https://cdn.simpleicons.org/kde" alt="KDE" width="22"> | KDE neon | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#neon) |
-| <img src="https://cdn.simpleicons.org/debian" alt="Debian" width="22"> | 데비안 테스트 / sid (플라즈마 6.6+) | [![VM 검증](https://img.shields.io/badge/VM%20verified-1A7F37)](tests/vm/PROOF.md#debian) |
+[상태 · VM · v0.106.8](tests/vm/PROOF.md)
 
 **NixOS 및 홈 매니저 (실험)**
 
@@ -400,4 +408,4 @@ macOS 엠블럼과 함께 제공되는 배경 화면, 시스템 사운드, SF Pr
 </details>
 
 
-[설치자 스크린샷 및 테스트](TESTING.md).
+[설치 프로그램 테스트](TESTING.md).

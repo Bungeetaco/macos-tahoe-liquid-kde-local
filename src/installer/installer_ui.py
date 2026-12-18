@@ -50,6 +50,13 @@ _ACTION_COMMANDS = {
     "preflight": "sudo ./src/scripts/installer_backend.py install --preflight",
 }
 
+# pkexec starts the backend with an empty environment and sudo's env_reset
+# drops these too, so downloads would bypass a proxy the user set for this
+# launch. Carry them across the hop explicitly.
+_PROXY_ENV = tuple(name for base in ("http_proxy", "https_proxy", "ftp_proxy",
+                                     "all_proxy", "no_proxy")
+                   for name in (base, base.upper()))
+
 _SUPERVISOR_POLL_SECONDS = 0.05
 
 
@@ -250,6 +257,8 @@ def escalated_command_for_action(
         target += " --wizard-options " + shlex.quote(json.dumps(validate(choices)))
 
     headless_pairs = [f"MTTKDE_LANGUAGE={shlex.quote(effective_language(get_language()))}"]
+    headless_pairs += [f"{name}={shlex.quote(os.environ[name])}"
+                       for name in _PROXY_ENV if os.environ.get(name)]
     if headless:
         if progress_file is None or cancel_file is None:
             raise ValueError(
@@ -413,11 +422,11 @@ def _make_installer_bridge():
                     self.status = installed_status()
                 else:
                     self.status = update_status()
-            except Exception:
+            except Exception as exc:
                 # Never let a worker-thread exception escape into Qt.
                 self.status = {
                     "current": read_version(), "latest": "",
-                    "available": False, "reachable": False,
+                    "available": False, "reachable": False, "error": str(exc),
                 }
 
     class _UpdateInstallThread(QThread):
@@ -593,7 +602,12 @@ def _make_installer_bridge():
             return "\n".join(lines)
 
         def diagnosticText(self) -> str:
-            return self._diagnostic_header + "\n\n" + self.logText()
+            from theme_switch import plasma_log
+            events = plasma_log()
+            header = self._diagnostic_header
+            if events:
+                header += "\n\nRecent Plasma events (UTC)\n" + events
+            return header + "\n\n" + self.logText()
 
         def saveLog(self, path):
             from PyQt6.QtCore import QSaveFile, QIODeviceBase, QFileDevice
@@ -921,7 +935,7 @@ def _make_installer_bridge():
     return InstallerBridge()
 
 
-def _launch_preview_pyqt(uninstall=False, *, mode="install", section=None, widget=None) -> int:
+def _launch_preview_pyqt(uninstall=False, *, mode="install", section=None, widget=None, firefox_swipe=None, terminal=None) -> int:
     try:
         from PyQt6.QtCore import QLoggingCategory, Qt, QTimer
         from PyQt6.QtGui import QIcon
@@ -959,7 +973,11 @@ def _launch_preview_pyqt(uninstall=False, *, mode="install", section=None, widge
     app.setQuitOnLastWindowClosed(False)
     bridge = _make_installer_bridge()
     bridge.settings_updates = mode == "settings"
-    window = InstallerWindow(bridge, uninstall=uninstall, mode=mode, section=section or "appearance", widget=widget)
+    window = InstallerWindow(bridge, uninstall=uninstall, mode=mode, section=section, widget=widget)
+    if firefox_swipe is not None:
+        window.choices.update(firefox=True, firefox_swipe=firefox_swipe)
+    if terminal is not None:
+        window.defaults["terminal"] = window.choices["terminal"] = terminal
     bridge.setParent(window)
     app._installer_bridge = bridge
     app._installer_window = window
@@ -1013,9 +1031,13 @@ def _launch_preview_pyqt(uninstall=False, *, mode="install", section=None, widge
     return result
 
 
-def launch_preview(uninstall=False, *, mode="install", section=None, widget=None) -> int:
+def launch_preview(uninstall=False, *, mode="install", section=None, widget=None, firefox_swipe=None, terminal=None) -> int:
     if mode == "settings":
         rc = _launch_preview_pyqt(mode=mode, section=section, widget=widget)
+    elif terminal is not None:
+        rc = _launch_preview_pyqt(terminal=terminal, firefox_swipe=firefox_swipe)
+    elif firefox_swipe is not None:
+        rc = _launch_preview_pyqt(firefox_swipe=firefox_swipe)
     else:
         rc = _launch_preview_pyqt(True) if uninstall else _launch_preview_pyqt()
     if rc >= 0:
@@ -1044,6 +1066,7 @@ def update_status() -> dict[str, object]:
     latest = fetch_latest_release(details=details)
     if latest is None:
         return {
+            **details,
             "current": current,
             "latest": "",
             "available": False,
@@ -1059,41 +1082,59 @@ def update_status() -> dict[str, object]:
 
 
 def main(argv: list[str]) -> int:
+    from wizard_translations import wizard_translate
+
+    language = effective_language()
+
+    def text(message: str) -> str:
+        return wizard_translate(message, language)
+
     parser = argparse.ArgumentParser(
         prog=Path(sys.argv[0]).name or "installer",
-        description=__doc__,
+        description=text(__doc__),
+        add_help=False,
     )
-    parser.add_argument("--update", action="store_true", help="Update this checkout to a newer release allowed by your update settings and exit.")
+    parser.add_argument("-h", "--help", action="help", help=text("show this help message and exit"))
+    parser.add_argument("--update", action="store_true", help=text("Update this checkout to a newer release allowed by your update settings and exit."))
     parser.add_argument(
         "--check-update",
         action="store_true",
-        help="Print the update verdict as JSON (for the update banner).",
+        help=text("Print the update verdict as JSON (for the update banner)."),
     )
     parser.add_argument(
         "--supervise",
         choices=sorted(_ACTION_COMMANDS),
         help=argparse.SUPPRESS,
     )
-    parser.add_argument("--uninstall", action="store_true", help="Open the graphical uninstaller.")
+    parser.add_argument("--uninstall", action="store_true", help=text("Open the graphical uninstaller."))
+    parser.add_argument("--terminal", action=argparse.BooleanOptionalAction,
+                        help=text("Include or skip the optional Tahoe Terminal profile for Kitty."))
+    parser.add_argument("--firefox-swipe", action=argparse.BooleanOptionalAction,
+                        help=text("Preselect native Firefox history animations in the installation wizard."))
     parser.add_argument("--mode", choices=("install", "settings"), default="install",
-                        help="Open guided installation or installed settings.")
+                        help=text("Open guided installation or installed settings."))
     from control_settings import CONTROLS as control_pages
     parser.add_argument("--section", choices=("appearance", "general", "updates", "language", "restoration", "theme", "desktop", "widgets", "preferences", "dock_bar", "windows",
                                              "acrylic_glass", "weather_panel", "desktop_widget", "applications", "startup",
                                              "display", "siri", "spotlight", "support", *control_pages),
-                        help="Section to open in settings mode.")
-    parser.add_argument("--widget", type=int, help="Open settings for a Plasma widget instance.")
+                        help=text("Section to open in settings mode."))
+    parser.add_argument("--widget", type=int, help=text("Open settings for a Plasma widget instance."))
     parser.add_argument("--wizard-options", help=argparse.SUPPRESS)
     parser.add_argument("--progress-file", help=argparse.SUPPRESS)
     parser.add_argument("--cancel-file", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.update and argv != ["--update"]:
-        parser.error("--update must be used on its own")
+        parser.error(text("--update must be used on its own"))
+    install_only = args.mode == "install" and not (args.uninstall or args.check_update or args.supervise)
+    if args.terminal is not None and not install_only:
+        parser.error(text("Terminal options require the installation wizard"))
+    if args.firefox_swipe is not None and not install_only:
+        parser.error(text("Firefox swipe options require the installation wizard"))
     if args.widget is not None and (args.mode != "settings" or args.section not in {"dock_bar", "weather_panel", "desktop_widget"}
                                     or args.widget <= 0):
-        parser.error("--widget requires a positive ID in widget settings")
+        parser.error(text("--widget requires a positive ID in widget settings"))
     if args.mode == "settings" and (args.uninstall or args.supervise or args.check_update):
-        parser.error("--mode=settings cannot be combined with an installer operation")
+        parser.error(text("--mode=settings cannot be combined with an installer operation"))
 
     rc = drop_root_to_invoking_user()
     if rc != 0:
@@ -1101,7 +1142,7 @@ def main(argv: list[str]) -> int:
 
     if args.update:
         if os.environ.get("GOLDEN_GATE_TAHOE_SOURCE") or os.environ.get("MAC_TAHOE_NO_UPDATE_CHECK", "").lower() == "true":
-            print("Updates are disabled for this invocation.", file=sys.stderr)
+            print(text("Updates are disabled for this invocation."), file=sys.stderr)
             return 1
         from cli import _update_published_checkout
         return _update_published_checkout([], "installer", update_only=True)
@@ -1126,13 +1167,20 @@ def main(argv: list[str]) -> int:
         os.execvp(program, [program, *command_args])
 
     if args.mode == "settings":
+        # The installed source also acts as a recovery route if the helper
+        # is missing. That route must honor an explicit opt-out as well.
+        from installer_choices import installed_choices
+        if not (installed_choices() or {}).get("install_settings", True):
+            return subprocess.call(["systemsettings"])
         return launch_preview(mode=args.mode, section=args.section, widget=args.widget)
 
     if not args.uninstall:
         from cli import auto_update_and_reexec
-        auto_update_and_reexec([], prog="installer")
+        options = {key: getattr(args, key) for key in ("terminal", "firefox_swipe") if getattr(args, key) is not None}
+        auto_update_and_reexec(argv if options else [], prog="installer")
+        return launch_preview(**options)
 
-    return launch_preview(True) if args.uninstall else launch_preview()
+    return launch_preview(True)
 
 
 if __name__ == "__main__":
