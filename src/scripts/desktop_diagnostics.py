@@ -24,9 +24,14 @@ def probe(command, runner=subprocess.run):
 def panel_inventory(qdbus, runner=subprocess.run):
     if not qdbus:
         return {"error": "qdbus unavailable"}
-    script = """print(JSON.stringify(panels().map(p => ({id:p.id,screen:p.screen,
+    # Only id and screen are safe on a panel whose screen is off: any other
+    # read has no PanelView behind it and crashes plasmashell (Plasma 6.8.4,
+    # disabled DP-1, 2026-12-18 install). Same guard as oled_care.py.
+    script = """print(JSON.stringify(panels().map(p => {var s = p.screen;
+      if (!(s >= 0 && s < screenCount)) return {id:p.id,screen:s,shown:false};
+      return {id:p.id,screen:s,
       edge:p.location,hiding:p.hiding,widgets:p.widgets().map(w => ({
-      type:w.type,registered:knownWidgetTypes.includes(w.type)}))}))))"""
+      type:w.type,registered:knownWidgetTypes.includes(w.type)}))};})))"""
     reply = probe([qdbus, "org.kde.plasmashell", "/PlasmaShell",
                    "org.kde.PlasmaShell.evaluateScript", script], runner)
     if reply.get("exit") != 0:
