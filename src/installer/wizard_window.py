@@ -2390,6 +2390,7 @@ class InstallerWindow(OpaqueSurface):
             self.config_timer.timeout.connect(self.refresh_desktop_scheme)
             self.config_timer.timeout.connect(self.refresh_settings_appearance)
             if self.settings_mode:
+                self.config_timer.timeout.connect(self.refresh_installed_update)
                 self.config_timer.timeout.connect(self.refresh_sidebar_material)
                 self.config_timer.timeout.connect(self.refresh_material_choice)
                 self.config_timer.timeout.connect(self.refresh_panel_contrast)
@@ -3049,6 +3050,26 @@ class InstallerWindow(OpaqueSurface):
         if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowStateChange) and hasattr(self, "header"):
             self.refresh_window_controls()
 
+    def refresh_installed_update(self):
+        # A second installer can finish while this Settings window is open.
+        # The existing directory watcher also sees atomic version replacements.
+        if not self.update_available or self.checking_updates or self.updating or self.cleaning_update:
+            return
+        from cli import parse_semver
+        try:
+            installed = parse_semver(self.appearance_state.with_name("installed-version").read_text())
+        except (OSError, UnicodeError):
+            return
+        if installed >= parse_semver(self.update_available):
+            self.blocked_update_project = ""
+            self.update_checked({"reachable": True, "available": False, "missing_releases": []})
+        else:
+            missing = [release for release in self.missing_releases
+                       if parse_semver(release["version"]) > installed]
+            if len(missing) != len(self.missing_releases):
+                self.update_checked({"reachable": True, "available": True, "latest": self.update_available,
+                                     "missing_releases": missing, "update_count": len(missing)})
+
     def update_checked(self, status):
         self.update_details = status.get("error", "")
         self.update_count = status.get("update_count", int(bool(status.get("available"))))
@@ -3057,6 +3078,11 @@ class InstallerWindow(OpaqueSurface):
         ])
         self.update_available = status.get("latest", "") if status.get("available") else ""
         self.checking_updates = False
+        if self.settings_mode and self.update_available and hasattr(self, "config_watcher"):
+            # The first check can create the state directory when saving its badge.
+            state = self.appearance_state.parent
+            if str(state) not in self.config_watcher.directories() and state.is_dir():
+                self.config_watcher.addPath(str(state))
         self.update_message = ("This copy is updated by its package or fork maintainer." if status.get("managed_externally")
                                else "Could not check for updates." if not status.get("reachable")
                                else "Up to date" if not self.update_available else "")
@@ -3106,8 +3132,12 @@ class InstallerWindow(OpaqueSurface):
             env = update_env()
             env["MAC_TAHOE_REVIEW_UPDATE"] = self.review_version
             try:
-                os.execve(sys.executable, [sys.executable, str(update_launcher()), "--mode=settings", "--section=updates"], env)
-            except OSError as exc:
+                prepared = self.bridge.preparedUpdateLauncher()
+                if prepared and (prepared.resolve() != prepared or not prepared.is_file()
+                                 or (prepared.parent / "VERSION").read_text().strip() != self.review_version):
+                    raise ValueError("The selected release could not be loaded.")
+                os.execve(sys.executable, [sys.executable, str(prepared or update_launcher()), "--mode=settings", "--section=updates"], env)
+            except (OSError, RuntimeError, ValueError) as exc:
                 error = str(exc)
         self.updating = False
         self.set_inline_review(False)
@@ -3128,6 +3158,7 @@ class InstallerWindow(OpaqueSurface):
             if self.updating or self.personalization_process or self.personalization_queue or not self.flush_settings_forms():
                 return
             self.review_version = self.update_available
+            self.bridge.requested_update = self.review_version
             self.set_inline_review(True)
         self.updating = True
         self.render()
@@ -6131,7 +6162,7 @@ class InstallerWindow(OpaqueSurface):
         if self.inline_review:
             self.progress.setStyleSheet("QProgressBar::chunk {background: #007aff; border-radius: 4px;}")
         elif self.action == "install":
-            self.body.addWidget(self.label("Once the components are built, the screen will go black while your desktop is updated."))
+            self.body.addWidget(self.label("The screen will go black only while desktop settings are applied."))
         self.details()
         self._eta_timer.start()
         self.refresh_progress()
@@ -6139,7 +6170,8 @@ class InstallerWindow(OpaqueSurface):
     def cover_screen(self, screen):
         if (self.inline_review or screen in self.transition_screens or self.page not in ("progress", "error")
                 or self.action != "install" or self.transition_dismissed
-                or self.bridge.summary.active not in ("install", "apply", "verify")):
+                or self.bridge.summary.active != "apply"
+                or (self.page == "progress" and not self.bridge.summary.applying)):
             return
         if self.transition_bus is None and self.page == "progress":
             # The screensaver releases this presentation inhibitor when its
@@ -6190,6 +6222,7 @@ class InstallerWindow(OpaqueSurface):
             self.progress.setValue(round(1000 * summary.preparation_fraction))
             if summary.application_started:
                 self.next.setEnabled(False)
+            if summary.applying:
                 if self.apply_start_progress is None:
                     self.apply_start_progress = fraction
                     self.progress.setValue(1000)
@@ -6199,6 +6232,9 @@ class InstallerWindow(OpaqueSurface):
                 applied = max(0, fraction - self.apply_start_progress) / max(.01, 1 - self.apply_start_progress)
                 for cover in self.transition_screens.values():
                     cover.bar.setValue(round(1000 * applied))
+            elif self.apply_start_progress is not None and not self.transition_dismissed:
+                if summary.active == "verify" or summary.phases["apply"]["state"] != "failed":
+                    self.dismiss_transition()
         else:
             self.progress.setValue(round(fraction * 1000))
         self.progress.setAccessibleDescription(self.bridge.currentStep)

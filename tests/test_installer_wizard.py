@@ -729,8 +729,14 @@ for phase in ('system', 'dependencies', 'downloads', 'build'):
     bridge.summary.accept(dict(kind='phase', id=phase, state='running'))
     bridge.summary.accept(dict(kind='phase', id=phase, state='done'))
 window.refresh_progress()
-assert window.progress.value() == 1000 and not window.transition_screens
+assert window.progress.value() == 800 and not window.transition_screens
 bridge.summary.accept(dict(kind='phase', id='install', state='running'))
+window.refresh_progress(); app.processEvents()
+window.cover_screen(app.primaryScreen())
+assert not window.transition_screens and window.transition_bus is None
+assert not window.next.isEnabled()
+bridge.summary.accept(dict(kind='phase', id='install', state='done'))
+bridge.summary.accept(dict(kind='phase', id='apply', state='running'))
 window.refresh_progress(); app.processEvents()
 cover, = window.transition_screens.values()
 assert cover.isVisible() and cover.bar.value() == 0 and not window.next.isEnabled()
@@ -746,6 +752,12 @@ cover.toggle.setChecked(False)
 assert cover.bar.isVisible() and not cover.log.isVisible()
 window.advance(); window.close(); bridge.cancel()
 assert not bridge.cancelRequested and not window.close_pending
+bridge.summary.accept(dict(kind='phase', id='apply', state='done'))
+window.refresh_progress()
+assert not window.transition_screens and window.transition_bus is None
+bridge.summary.accept(dict(kind='phase', id='verify', state='running'))
+window.refresh_progress(); window.cover_screen(app.primaryScreen())
+assert not window.transition_screens and not window.next.isEnabled()
 
 original_size = window.size()
 window.showMinimized()
@@ -1344,6 +1356,24 @@ next(button for button in window.content.findChildren(QPushButton)
      if button.text() == window.t('Cancel')).click()
 QTest.qWait(20)
 assert window.page == 'updates' and window.settings_title.text() == window.t('Software Update')
+
+# A separate installer can finish while this Settings instance stays open.
+from settings_launcher import _installed_source_record
+from glass_surface_settings import atomic_write
+marker = _installed_source_record().with_name('installed-version')
+atomic_write(marker, b'0.89.0\n')
+bridge.updateChecked.emit({'reachable': True, 'available': True, 'latest': '0.99.0',
+                           'current': '0.89.0', 'missing_releases': releases, 'update_count': len(releases)})
+assert window.update_action.isVisible()
+atomic_write(marker, b'0.98.0\n')
+QTest.qWait(400)
+assert window.update_action.isVisible() and window.update_count == 1
+assert window.missing_releases == releases[:1]
+atomic_write(marker, b'0.99.0\n')
+QTest.qWait(400)
+assert window.update_action.isHidden() and window.update_note.isHidden()
+assert window.update_status_label.text() == window.t('Up to date')
+assert not window.update_count and not window.missing_releases
 
 # The offscreen platform has no window manager to restore popup focus.
 window.activateWindow(); app.processEvents()

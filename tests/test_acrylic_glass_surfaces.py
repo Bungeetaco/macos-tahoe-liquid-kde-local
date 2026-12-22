@@ -62,7 +62,7 @@ def test_top_menu_bar_is_plain_frosted_blur(repo):
         # The bar zeroes the stage; everything else keeps the component
         # material's value (which may be scaled by the viewport).
         assert re.search(
-            rf"m_roundedOnscreenPass\.{location},\s*frostedBar \? 0\.0f : "
+            rf"(?:m_roundedOnscreenPass|pass)\.{location},\s*frostedBar \? 0\.0f : "
             rf"[^;]*\b{re.escape(member)}\b[^;]*\);",
             body,
         ), location

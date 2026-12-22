@@ -78,6 +78,37 @@ def save_local_changes(project):
         raise ValueError("The update checkout still contains local changes.")
 
 
+def _installed_version(record, fallback):
+    """Recover a stale version only from a completed install of this edition."""
+    from cli import parse_semver
+    from launcher_defaults import edition_name
+    from settings_launcher import record_installed_version
+    from state import last_run_file
+
+    try:
+        current = record.read_text().strip()
+    except FileNotFoundError:
+        current = ""
+    # The launcher can already be on the new tag while the desktop is still
+    # awaiting confirmation. Its checkout alone cannot supersede this record.
+    try:
+        last = last_run_file()
+        if current and last.stat().st_mtime_ns < record.stat().st_mtime_ns:
+            return current
+        run = json.loads(last.read_text())
+    except (OSError, ValueError):
+        run = None
+    if (isinstance(run, dict) and run.get("script") == "install"
+            and run.get("status") == "completed" and run.get("exit_code") == 0):
+        install = run.get("install")
+        if isinstance(install, dict) and install.get("edition") == edition_name():
+            version = install.get("source_version")
+            if (isinstance(version, str) and parse_semver(version) > parse_semver(current)
+                    and record_installed_version(REPO_ROOT, version)):
+                current = version
+    return current or fallback
+
+
 def installed_status():
     from cli import parse_semver
     from settings_launcher import _installed_source_record
@@ -90,10 +121,7 @@ def installed_status():
         raise ValueError(f"Local update launcher: {reason}")
     status = json.loads(result.stdout)
     record = _installed_source_record().with_name("installed-version")
-    try:
-        current = record.read_text().strip()
-    except FileNotFoundError:
-        current = status["current"]
+    current = _installed_version(record, status["current"])
     status["current"] = current
     status["available"] = bool(status["latest"] and parse_semver(status["latest"]) > parse_semver(current))
     versions = status.pop("versions", [status["latest"]])
@@ -139,19 +167,39 @@ def notify_updates():
 
 
 if __name__ == "__main__":
-    from settings_launcher import _paths
+    from settings_launcher import BINARY_MARKER, _paths
     binary, _ = _paths()
     if sys.argv[1:] == ["--watch"]:
+        import shlex
         from PyQt6.QtCore import QCoreApplication, QFileSystemWatcher, QProcess, QTimer
         app = QCoreApplication([])
         worker = QProcess()
+        # settings_launcher.install quotes each argument, including checkout paths.
+        target = " " + shlex.quote(os.path.abspath(__file__)) + " --watch;"
+
+        def follow_launcher():
+            try:
+                if binary.is_file() and not binary.is_symlink():
+                    script = binary.read_text(encoding="utf-8", errors="replace")
+                    if BINARY_MARKER in script and "--watch-updates)" in script:
+                        if target in script:
+                            return True
+                        # Replace this process so the upgraded checkout owns the timer.
+                        os.execv(binary, [str(binary), "--watch-updates"])
+            except OSError:
+                # The launcher can disappear between the directory event and exec.
+                pass
+            app.quit()
+            return False
+
         def check():
-            if not binary.is_file():
-                app.quit()
-            elif worker.state() == QProcess.ProcessState.NotRunning:
+            if follow_launcher() and worker.state() == QProcess.ProcessState.NotRunning:
                 worker.start(str(binary), ["--notify-updates"])
+
         watcher = QFileSystemWatcher([str(binary.parent)])
-        watcher.directoryChanged.connect(lambda _: app.quit() if not binary.is_file() else None)
+        watcher.directoryChanged.connect(follow_launcher)
+        # Catch a replacement between invoking this script and arming the watch.
+        QTimer.singleShot(0, follow_launcher)
         timer = QTimer()
         timer.timeout.connect(check)
         timer.start(12 * 60 * 60 * 1000)

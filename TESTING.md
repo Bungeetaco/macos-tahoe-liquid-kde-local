@@ -7,6 +7,316 @@
   A REWRITE BASED ON THIS IMPLEMENTATION STILL DRAWS ON TAHOE. CREDIT THE SOURCE.
 -->
 
+## Recommended v0.116.2 checks
+
+On 2026-12-21, 486 focused tests passed on CachyOS with Python 3.14.7.
+The run used isolated homes and offscreen Qt. All reported GitHub checks
+passed on the individual heads of PRs #229, #239, #240 and #242.
+
+- [TejasLamba2006](https://github.com/TejasLamba2006) reported and fixed
+  [the two-screen Dock movement](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/239)
+  and [the stale update watcher](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/242).
+  The alternating resize test failed on the old effect and passed after the
+  change. A single Dock still slides on a real screen change in the simulated
+  KWin environment. The watcher kept its PID across an upgrade from a quoted
+  path and exited on removal or unmanaged replacement. A watcher already
+  running the old code needs a new login to pick up this fix.
+- [RoxasYTB](https://github.com/RoxasYTB) contributed
+  [native build reuse and scheduling](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/229).
+  [The follow-up](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/240)
+  addresses TejasLamba2006's Plasma compatibility report. The combined tree
+  passed SDK change, damaged output, Plymouth retry and Spotlight link tests.
+  Boot commands were simulated. No battery or installation speed measurements
+  were made.
+- The run also covered Fedora Qt Quick dependencies, Settings fallback,
+  independent top bar and Settings choices, recent apps and Firefox swipes.
+  The component manifest was regenerated and checked.
+- In separate checkouts at v0.116.0 Recommended and v0.116.1 Experimental,
+  `./installer --check-update` offered v0.116.2 and its summary.
+  `./installer --update` reached `f25fb037b960`, kept both channels and
+  left clean trees with no further update. The rehearsal used local release
+  data and Git transport. It did not install a desktop or drive live displays.
+
+## Native installer cache review
+
+On 2026-12-21 the follow-up to [PR #229](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/pull/229)
+passed 462 focused tests and the separate native Rounded Corners build test
+with the verified v0.11.0 archive.
+
+- The Dock and Global Menu built with Unix Makefiles, Plasma 6.7.4, Qt 6.11.2
+  and KF6 WindowSystem 6.29.0. Both reused their outputs after object cleanup.
+  In isolated CMake fixtures, changing only LibTaskManager from 6.7.4 to 6.7.5
+  forced both to rebuild. Independent PlasmaActivities and Qt changes also
+  invalidated the cache. The fixtures simulated package changes on disk.
+- With both KWin 6.7.4 SDKs present, Acrylic Glass built both plugins.
+  Switching the session type reused both after object cleanup. Removing
+  the inactive X11 plugin triggered a rebuild that restored it.
+- Plymouth tests used isolated files and simulated boot commands. They covered
+  retries after interrupted staging, activation failure and rollback. No live
+  boot image or desktop was changed. These checks did not measure installation
+  times or exercise a running Plasma session.
+
+## Published Experimental v0.116.1 update
+
+On 2026-12-21 [workflow 50739583599](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50739583599)
+published [Tahoe v0.116.1](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.116.1)
+as an Experimental prerelease at `4f01b242d1aa7efc60f191b3f67ec8b14ddf9a19`.
+
+In an isolated v0.116.0 checkout, anonymous public checks kept Recommended
+at v0.116.0 and offered v0.116.1 with its summary on Experimental.
+Running `./installer --update` reached the tagged commit with VERSION
+0.116.1, a clean tree and Experimental still selected. A second check
+offered no further update. The upgraded checkout passed release evidence
+verification. This exercised the source updater only.
+
+## Experimental v0.116.1 candidate
+
+On 2026-12-20 the shared fixes for Golden Gate [#31](https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde/issues/31)
+and [#35](https://github.com/lestercorderomurillo/macos-golden-gate-liquid-kde/issues/35)
+passed focused checks against v0.116.0.
+
+- In a disposable KDE neon 24.04 Wayland guest with Plasma 6.8.1 and Qt 6.11.1
+  at 1920×1080 and 100% display scale, Golden Gate's 68 px bottom Dock reproduced
+  the height-dependent menu offset. The candidate's Finder and Photos menus
+  both ended 10 px above the Dock at 130% and 150% magnification. At 100% the
+  captures matched v0.116.0. The comparison image had SHA-256 prefix
+  `0a6b71eeb45b`. The installed task manager plugin had prefix `9b51bfe9ea27`.
+  QEMU crashed during teardown after capture verification. The guest stopped
+  and the disposable overlay was removed.
+- The native task manager built with Qt 6.11.2. Its embedded QML loaded
+  and 11 focused Dock checks passed, including position, mirroring and
+  unchanged popup, vertical and unmagnified paths.
+- 176 installer, update, launcher, release evidence and offscreen wizard
+  checks passed across the selected runs. They covered an open Settings
+  window, partial and complete upgrades, stale version recovery, incomplete
+  installations and a failed version write. The reporter's installer version
+  alone could not establish which stale state was present on CachyOS.
+- The Golden Gate wrapper staged the shared candidate in isolation. With
+  local release metadata its Settings check cleared a stale offer after a
+  completed install, kept a newer Experimental offer and cleared both badges
+  when current. The temporary launcher was removed. The component manifest
+  verified after regeneration.
+- A clean v0.116.0 checkout used local release responses and Git transport.
+  Recommended stayed on v0.116.0. Experimental offered v0.116.1 and
+  `./installer --update` advanced to `4bf6106a0677`. The next check found
+  no further update and the checkout stayed clean on Experimental.
+
+The VM exercise replaced the Dock components only. The upgrade rehearsal
+updated the installer source. Neither test performed a full desktop upgrade
+on the reported Fedora or CachyOS systems.
+
+## Published Recommended v0.116.0 update
+
+On 2026-12-18 [workflow 50261086789](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50261086789) published [v0.116.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.116.0) as Recommended at `7a8d814a02e6f098e70480507740f808b7031b5f`.
+
+Isolated clean checkouts running `./installer --update` found the release anonymously from Recommended v0.113.3 and Experimental v0.115.0. Both reached the tagged commit, reported version 0.116.0, retained their update channel and passed release evidence verification. These checks updated the source checkout only.
+
+The offline icon payload fell from 278,334,523 to 222,449,791 bytes. The published ZIP matched its GitHub SHA-256 and all 94,238 offline entries, including file contents, permissions, timestamps and symbolic link targets.
+
+## Recommended v0.116.0 upgrade rehearsal
+
+On 2026-12-18 the maintainer approved both prior Experimental releases for Recommended. Lossless offline icon packaging and Apply-only fullscreen timing. Promote the previously tested performance and Settings changes.
+
+- Passed — 72 focused tests covering installer progress, offscreen Qt navigation, translations, icon installation and corruption, component cache, release evidence and updates.
+- Passed — Compare extracted content and links for all 94,238 entries against v0.115.0 and verify the rebuilt public ZIP metadata.
+- Passed — Regenerate and verify the component manifest.
+- Passed — Isolated v0.115.0 installer upgrade with a local Recommended release response and fetched candidate commit.
+
+The rehearsal used local release metadata and Git transport. Qt navigation used offscreen phase events. Existing v0.114.0 and v0.115.0 evidence covers the promoted changes. No fresh Plasma VM install, physical monitor test or performance benchmark was run for this packaging and timing fix.
+
+## Published Experimental v0.115.0 update
+
+On 2026-12-18 [workflow 50258113299](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50258113299)
+published [v0.115.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.115.0)
+as an Experimental prerelease. In a clean v0.114.0 checkout, the previous
+installer queried GitHub anonymously. Recommended stayed at v0.113.3.
+On Experimental, `./installer --check-update` offered v0.115.0 with the
+published summary. Running `./installer --update` reached the tagged commit
+`bf322c7527ec` with VERSION 0.115.0, a clean tree and the Experimental
+channel retained. Another check found no further update. The updated
+checkout passed release evidence verification.
+
+A separate fresh clone of the v0.115.0 tag using `--filter=blob:none`
+and `--single-branch` reached the same commit. Running `./installer --help`
+succeeded and left the clone clean. This provides a separate source for
+users whose previous installer blocks its own upgrade. This check did
+not install the desktop. The [full CI run](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50258112582)
+tracks platform coverage independently.
+
+## Experimental v0.115.0 upgrade rehearsal
+
+On 2026-12-18 the v0.114.0 installer in an isolated clean checkout
+used local release metadata. Recommended stayed on v0.113.3. Experimental
+offered v0.115.0 with its summary. The update fast-forwarded to
+`64998b8628db` with the expected version, channel and clean tree. The
+next check offered no further update. The component manifest and 14 release
+evidence tests passed. The checks below cover the new Settings behavior.
+Older installers still use their own update logic until upgraded.
+
+## Isolated Tahoe Settings update review
+
+On 2026-12-18 the CLI, update and offscreen wizard checks passed 150 tests.
+Real Git fixtures preserved staged content, working files and untracked
+desktop metadata. A changed offer, missing tag, wrong version, unavailable
+status, failed worktree creation, symlink, occupied directory and modified
+candidate each stopped the update. Repeating a valid review reused the
+verified checkout. The component manifest also passed.
+
+With local release metadata, the candidate Settings worker ran in an
+isolated v0.113.3 checkout containing the new updater and a test .directory
+file. It selected the detached v0.114.0 launcher at `da5ca9c3112a`.
+The probe intercepted the restart call and checked its target and version.
+The prepared wizard opened the review offscreen and Cancel returned to
+Software Update. The original version and metadata remained in place with
+no stash. The test removed the worktree afterwards. It did not perform a
+privileged installation or identify the original reporter's changed files.
+
+## Published Experimental v0.114.0 update
+
+On 2026-12-18 [workflow 50251023365](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50251023365)
+published [v0.114.0](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.114.0)
+as an Experimental prerelease. In a clean v0.113.3 checkout, the previous
+installer queried GitHub anonymously. Recommended stayed at v0.113.3.
+On Experimental, `./installer --check-update` offered v0.114.0 with the
+published summary. Running `./installer --update` reached the tagged commit
+`da5ca9c3112a` with VERSION 0.114.0, a clean tree and the Experimental
+channel retained. Another check found no further update. The updated
+checkout passed release evidence verification.
+
+All 19 [CI jobs](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50251023081)
+passed on the tagged commit, including Nix and the distribution checks.
+The four primary pytest groups reported 3,415 passes and 6 skips. Dock
+checks passed on [dev](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50251023223)
+and [main](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50251023322).
+The desktop measurements and coverage limits are recorded below.
+
+## Experimental v0.114.0 upgrade rehearsal
+
+On 2026-12-18 the maintainer requested an Experimental release of the
+performance changes in `9f7d47c2`. The component manifest remained unchanged
+through release preparation. The 25 release evidence and updater tests
+passed. In an isolated v0.113.3 checkout, local release metadata kept
+Recommended at v0.113.3. On Experimental, `./installer --check-update`
+offered v0.114.0 with its summary. Running `./installer --update` advanced
+to `51ed1797335e` with the expected version, clean tree and retained channel.
+A second check found no further update. The desktop results below apply to
+the same runtime.
+
+## Desktop CPU and GPU review on dev
+
+On 2026-12-18 we compared the shared runtime with Tahoe `6746528d`.
+The candidate's `component-hashes.json` SHA-256 starts with `2bfe9c0f9ffa`.
+These measurements isolate selected operations. They do not predict
+whole-desktop frame rates, idle power or battery life.
+
+| Workload | Before | Candidate | What changed |
+| --- | ---: | ---: | --- |
+| GPU graphics engine time, 80 wallpaper updates | 615.3 ms | 429.4 ms | Blurred widgets capture their own area plus a sampling border |
+| CPU time to build a collapsed network menu with 100 connections | 75.45 ms | 6.68 ms | Only the six visible rows construct full controls |
+| Wobbly window clipping, 512 triangles, full damage | 48.06 µs | 3.78 µs | Keep interior triangles without allocating a polygon |
+| Same mesh, 16 damage strips | 226.84 µs | 77.80 µs | Clip only at intersecting edges |
+| Pixels submitted per glass or grain pass for 12 separate tiles | 1,036,800 | 86,400 | Restrict each draw to that tile's damaged area |
+| Ten panel geometry changes, Tahoe wallpaper | 2,165 ms | 236 ms | Reuse the decoded image at the new positions |
+| Same operation, Golden Gate wallpaper | 206 ms | 22 ms | Same path with the other edition's image |
+| Window list reads for 1,000 pointer moves away from the edge | 2,000 | 0 | Reuse the current output after warm-up |
+| QML property notifications for 60 horizontal Dock updates | 300 | 60 | Notify only properties that changed |
+| Clipboard history reads on opening plus 40 overlapping refreshes | 41 | 2 | Follow the pending read with one fresh snapshot |
+
+### How to interpret the measurements
+
+- The Wayland guest ran KDE neon, Plasma and KWin 6.8.1, Qt 6.11.1,
+  six vCPUs, 8 GiB RAM and virgl on AMD graphics. A Qt Quick view used
+  the staged calendar glass with a synthetic moving striped wallpaper,
+  blur radius 6 and highlights disabled. At 2× scale the 220 × 210 widget
+  captured 442 × 422 texels instead of 3,840 × 2,160. Each run warmed up
+  nine times, then refreshed the wallpaper and grabbed the window 80 times.
+  Four runs per version alternated which version went first. The table
+  reports median host DRM `drm-engine-gfx` deltas across QEMU's unique
+  clients, including other guest graphics work. Median elapsed time went
+  from 1.050 to 0.848 seconds. Process CPU time was close in both versions.
+- At 1×, 1.5× and 2×, 27 of 30 blurred calendar and glass text frames
+  matched exactly. Three fractional-position cases differed by at most
+  two levels per 8-bit channel. With blur off, the full wallpaper remains
+  available for refraction. Three of six frames matched exactly. The other
+  three had sparse differences up to 33 levels, with mean absolute error
+  below 0.002 levels per channel over the frame. Coverage included a corner,
+  movement, two blur strengths and both Kawase and Gaussian blur.
+- Host Qt 6.11.2 measurements used nine warm alternating network menu
+  trials with one wired connection, five saved networks and 94 discoveries.
+  The native clipping comparison used seven batches of 50 iterations after
+  warm-up and produced identical vertices. The 100 × 72 tile case counts
+  submitted area. The serial wallpaper probes sampled 15 points at
+  1920 × 1080 and produced matching checksums. Pointer events used a
+  simulated KWin workspace. Clipboard traffic used a private bus.
+- Other checks covered disabled recent applications, single-screen Dock
+  tracking, opt-in panel contrast readback, paired Bluetooth rows, Focus
+  expiry and notification groups. A burst of 25 changes triggered one
+  preview refresh for a collapsed group and none for a single notification.
+  At 1× a 2048 × 2048 cover retained a 43 × 43 image for the media tile.
+  Panel Colorizer 8.0.0.2 skips unused task tracking and replaces its
+  five-second shell poll with package directory monitoring. An in-place
+  metadata edit can wait until applet opening, edit mode or restart.
+
+### Other components reviewed
+
+| Area | Decision |
+| --- | --- |
+| Clocks and desktop widgets | Use Plasma minute updates, pause hidden analog clocks and skip the single clock's animation in a city grid. Retain user-selected seconds and blur settings. |
+| Launcher, Spotlight, Downloads and Trash | Change the launcher's clipboard reads. Keep the existing search path, deferred Downloads model and shared Trash count. |
+| Global menu, battery, tray, panel and Dock | Share the panel sampling changes. Retain menu styling, indicator behavior and animation timing. |
+| KWin transitions and window decorations | Keep existing open and close triggers, decoration assets and the external rounded corners effect. |
+| Appearance switching and OLED Care | Keep the existing session checks and optional pixel shift schedule. |
+| GTK, Kvantum, Plasma styles and application integrations | Leave toolkit rendering, Firefox, terminal, file manager and portal settings in place. |
+| Wallpaper collection, icons, cursors, fonts, sounds and color schemes | Keep the original assets and resolution. Limit repeated decoding and capture in consumers. |
+| Boot, login, lock screen, layout and installer | Keep startup assets and layout defaults. Apply the widget changes while staging the bundled archive. |
+
+Unchanged components received source review without independent timing.
+
+### Installation and coverage
+
+The focused host run passed 310 tests and the component cache suite passed
+18 more. KWin Wayland, X11 and the configuration module built against the
+6.7.4 SDK. Three Golden Gate wrapper tests passed. An isolated wrapper staged
+all 27 changed runtime and manifest files byte for byte and retained the
+Golden Gate wallpaper and launcher defaults.
+
+The disposable guest passed 18 tests covering Dock QML, widget editors,
+clipboard, shader pixels and desktop controls. A targeted dark Tahoe install
+exercised the panel, Dock hover, Control Center, Focus on and off, Wi-Fi and
+Bluetooth menus. Five clock widgets and a calendar rendered. The clocks
+advanced across a minute boundary. After removal Plasma reported an empty
+desktop widget list. Uninstall restored the stock Plasma panel. QEMU exited
+with a segmentation fault during power-off after these checks. The disposable
+overlay and run directories were removed.
+
+X11 runtime, physical wireless devices, live monitor hotplug and a separate
+Golden Gate desktop installation remain unverified. The guest lacked Panel
+Colorizer's optional native custom blur plugin. The theme's own KWin glass
+effect was installed.
+
+## Published recommended v0.113.3 update
+
+On 2026-12-17, [workflow 50234710299](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710299)
+published [v0.113.3](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/releases/tag/v0.113.3)
+on Recommended. In an isolated v0.113.2 checkout,
+`./installer --check-update` queried GitHub anonymously
+and offered the expected version and summary. Running `./installer --update`
+reached the tagged commit `1c4e32220590` with VERSION 0.113.3 and a clean
+tree. The installer kept Recommended and offered no further update.
+The updated source passed the release evidence check. Desktop coverage
+is recorded below.
+
+Dock checks on [dev](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710899)
+and [main](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710911)
+passed. The four primary [pytest groups](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710935)
+reported 3,408 passes and 6 skips, including passes for both unread
+badge cases. In the distribution checks, [Fedora](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710935/job/154932813262)
+and the [Nobara simulation](https://github.com/lestercorderomurillo/macos-tahoe-liquid-kde/actions/runs/50234710935/job/154932813690)
+each hit the 120-second limit for `dnf info --quiet kf6-bluez-qt` on
+the first attempt. Fedora passed on the second attempt and the
+Nobara simulation passed on the third. All 19 jobs passed on the
+same release commit.
+
 ## Recommended v0.113.3 review
 
 On 2026-12-17 the maintainer approved the two Dock previews for
