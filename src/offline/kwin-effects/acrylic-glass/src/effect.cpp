@@ -1811,6 +1811,18 @@ bool BlurEffect::shouldBlur(const EffectWindow* w, int mask, const WindowPaintDa
     if (layer == OverlayLayer && w->window()->inherits("KWin::LayerShellV1Window")) {
         return false;
     }
+
+    // Windows games and apps under Wine/Proton draw in-game overlays and
+    // splash screens (VODKA's in-game panel, FL Studio's fruit) as
+    // override-redirect X11 windows with transparent pixels and no window
+    // type. Glass behind them paints a frosted sheet over the game. X11
+    // menus, tooltips and combo boxes are override-redirect too and keep
+    // their glass.
+    if (w->isSplash()
+        || (w->isX11Client() && !w->isManaged()
+            && !(w->isMenu() || w->isDropdownMenu() || w->isPopupMenu() || w->isTooltip() || w->isComboBox()))) {
+        return false;
+    }
     const auto matches = m_windowClasses.contains(windowClass) || m_windowClasses.contains(resourceName);
 
     if ((m_whitelist && !matches) || (!m_whitelist && matches)) {

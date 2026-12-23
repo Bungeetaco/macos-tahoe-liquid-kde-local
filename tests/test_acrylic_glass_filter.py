@@ -50,6 +50,16 @@ struct Window {
 };
 struct EffectWindow {
     Window meta;
+    QString kind;
+    bool has(const char *flag) const { return kind.split(',').contains(QString::fromUtf8(flag)); }
+    bool isSplash() const { return has("splash"); }
+    bool isX11Client() const { return has("x11"); }
+    bool isManaged() const { return !has("unmanaged"); }
+    bool isMenu() const { return has("menu"); }
+    bool isDropdownMenu() const { return false; }
+    bool isPopupMenu() const { return false; }
+    bool isTooltip() const { return has("tooltip"); }
+    bool isComboBox() const { return false; }
     bool isDesktop() const { return false; }
     QVariant data(int) const { return true; }
     const Window *window() const { return &meta; }
@@ -72,8 +82,9 @@ struct BlurEffect {
 };
 ''' + "bool BlurEffect::shouldBlur(" + method + "\n}\n" + r'''
 int main(int argc, char **argv) {
-    if (argc != 5) return 2;
-    EffectWindow window{{QString::fromUtf8(argv[1]), QString::fromUtf8(argv[2])}};
+    if (argc != 5 && argc != 6) return 2;
+    EffectWindow window{{QString::fromUtf8(argv[1]), QString::fromUtf8(argv[2])},
+                        argc == 6 ? QString::fromUtf8(argv[5]) : QString()};
     BlurEffect effect{QString::fromUtf8(argv[3]) == "whitelist",
                       QString::fromUtf8(argv[4]).split(',')};
     std::cout << effect.shouldBlur(&window, 0, WindowPaintData{});
@@ -108,5 +119,20 @@ int main(int argc, char **argv) {
 def test_window_class_filter(
         blur_gate, cls, name, mode, entries, expected):
     result = subprocess.run([str(blur_gate), cls, name, mode, entries],
+                            capture_output=True, text=True, check=True, timeout=5)
+    assert result.stdout == expected
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("x11,unmanaged", "0"),          # Wine in-game overlay (VODKA, 2026-12-23)
+    ("x11,splash", "0"),             # managed splash screen
+    ("splash", "0"),                 # Wayland splash screen
+    ("x11,unmanaged,menu", "1"),     # X11 menus keep their glass
+    ("x11,unmanaged,tooltip", "1"),  # X11 tooltips keep their glass
+    ("x11", "1"),                    # ordinary XWayland window
+    ("", "1"),                       # ordinary Wayland window
+])
+def test_wine_overlays_and_splashes_skip_glass(blur_gate, kind, expected):
+    result = subprocess.run([str(blur_gate), "vodka.exe", "vodka.exe", "blacklist", "", kind],
                             capture_output=True, text=True, check=True, timeout=5)
     assert result.stdout == expected
